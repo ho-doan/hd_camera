@@ -173,20 +173,30 @@ class CameraView: UIView {
         photoOutput.capturePhoto(with: settings, delegate: PhotoCaptureDelegate(completion: completion))
     }
     
-    func startRecording(completion: @escaping (Bool) -> Void) {
-        guard let videoOutput = videoOutput, !isRecording else {
-            completion(false)
-            return
-        }
-        
-        let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let timestamp = DateFormatter().string(from: Date())
-        let videoURL = documentsPath.appendingPathComponent("VID_\(timestamp).mp4")
-        
-        videoOutput.startRecording(to: videoURL, recordingDelegate: VideoRecordingDelegate { [weak self] success in
-            self?.isRecording = success
-            completion(success)
-        })
+    func startRecording(callback: @escaping (Boolean) -> Unit) {
+        let videoCapture = videoCapture ?: return callback(false)
+        let videoFile = File(
+            context.getExternalFilesDir(Environment.DIRECTORY_MOVIES),
+            SimpleDateFormat("yyyy-MM-dd-HH-mm-ss-SSS", Locale.US)
+                .format(System.currentTimeMillis()) + ".mp4"
+        )
+        let outputOptions = FileOutputOptions.Builder(videoFile).build()
+
+        recording = videoCapture.output
+            .prepareRecording(context, outputOptions)
+            .withAudioEnabled()
+            .start(ContextCompat.getMainExecutor(context)) { event ->
+                when (event) {
+                    is VideoRecordEvent.Start -> {
+                        isRecording = true
+                        callback(true)
+                    }
+                    is VideoRecordEvent.Finalize -> {
+                        // Recording finished
+                        isRecording = false
+                    }
+                }
+            }
     }
     
     func stopRecording(completion: @escaping (String?) -> Void) {

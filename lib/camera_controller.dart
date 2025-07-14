@@ -1,5 +1,4 @@
 import 'package:flutter/services.dart';
-import 'hd_camera_platform_interface.dart';
 
 class CameraController {
   final int viewId;
@@ -152,7 +151,7 @@ class CameraController {
   }
 }
 
-enum FlashMode { off, on, auto, torch }
+enum FlashMode { off, on, auto, torch, screen }
 
 class CameraException implements Exception {
   final String code;

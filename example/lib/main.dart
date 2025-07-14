@@ -1,8 +1,10 @@
-import 'package:flutter/material.dart';
-import 'dart:async';
+import 'dart:developer' show log;
+import 'dart:io';
 
-import 'package:flutter/services.dart';
+import 'package:flutter/material.dart';
+
 import 'package:hd_camera/hd_camera.dart';
+import 'package:video_player/video_player.dart';
 
 void main() {
   runApp(const MyApp());
@@ -16,39 +18,25 @@ class MyApp extends StatefulWidget {
 }
 
 class _MyAppState extends State<MyApp> {
-  String _platformVersion = 'Unknown';
-  final _hdCameraPlugin = HdCamera();
   CameraController? _cameraController;
   bool _isRecording = false;
   FlashMode _flashMode = FlashMode.auto;
 
+  String? _imagePath;
+  String? _videoPath;
+
+  VideoPlayerController? _videoController;
+
   @override
   void initState() {
     super.initState();
-    initPlatformState();
   }
 
-  // Platform messages are asynchronous, so we initialize in an async method.
-  Future<void> initPlatformState() async {
-    String platformVersion;
-    // Platform messages may fail, so we use a try/catch PlatformException.
-    // We also handle the message potentially returning null.
-    try {
-      platformVersion =
-          await _hdCameraPlugin.getPlatformVersion() ??
-          'Unknown platform version';
-    } on PlatformException {
-      platformVersion = 'Failed to get platform version.';
-    }
-
-    // If the widget was removed from the tree while the asynchronous platform
-    // message was in flight, we want to discard the reply rather than calling
-    // setState to update our non-existent appearance.
-    if (!mounted) return;
-
-    setState(() {
-      _platformVersion = platformVersion;
-    });
+  @override
+  void dispose() {
+    _videoController?.dispose();
+    _cameraController?.dispose();
+    super.dispose();
   }
 
   @override
@@ -58,9 +46,38 @@ class _MyAppState extends State<MyApp> {
         appBar: AppBar(title: const Text('HD Camera Plugin Example')),
         body: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Text('Running on: $_platformVersion'),
+            SizedBox(
+              height: 100,
+              child: Row(
+                children: [
+                  if (_imagePath != null) Image.file(File(_imagePath!)),
+                  if (_videoPath != null)
+                    Stack(
+                      children: [
+                        AspectRatio(
+                          aspectRatio: 1,
+                          child: ColoredBox(
+                            color: Colors.red,
+                            child: VideoPlayer(_videoController!),
+                          ),
+                        ),
+                        Positioned.fill(
+                          child: Center(
+                            child: IconButton(
+                              onPressed: () async {
+                                if (!_videoController!.value.isInitialized) {
+                                  await _videoController!.initialize();
+                                }
+                                await _videoController?.play();
+                              },
+                              icon: const Icon(Icons.play_arrow),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
             ),
             Expanded(
               child: Container(
@@ -106,7 +123,7 @@ class _MyAppState extends State<MyApp> {
                   IconButton(
                     onPressed: _toggleFlash,
                     icon: Icon(
-                      _flashMode == FlashMode.on
+                      _flashMode == FlashMode.screen
                           ? Icons.flash_on
                           : Icons.flash_off,
                     ),
@@ -122,21 +139,24 @@ class _MyAppState extends State<MyApp> {
   }
 
   void _onCameraViewCreated(int id) {
-    print('Camera view created with id: $id');
+    log('Camera view created with id: $id');
   }
 
   void _onControllerCreated(CameraController controller) {
     _cameraController = controller;
-    print('Camera controller created');
+    log('Camera controller created');
   }
 
   void _capturePhoto() async {
     if (_cameraController != null) {
       try {
         final imagePath = await _cameraController!.capturePhoto();
-        print('Photo captured: $imagePath');
+        log('Photo captured: $imagePath');
+        setState(() {
+          _imagePath = imagePath;
+        });
       } catch (e) {
-        print('Failed to capture photo: $e');
+        log('Failed to capture photo: $e');
       }
     }
   }
@@ -146,19 +166,24 @@ class _MyAppState extends State<MyApp> {
       try {
         if (_isRecording) {
           final videoPath = await _cameraController!.stopRecording();
+          _videoController = VideoPlayerController.file(File(videoPath))
+            ..initialize();
           setState(() {
             _isRecording = false;
           });
-          print('Recording stopped: $videoPath');
+          log('Recording stopped: $videoPath');
+          setState(() {
+            _videoPath = videoPath;
+          });
         } else {
           await _cameraController!.startRecording();
           setState(() {
             _isRecording = true;
           });
-          print('Recording started');
+          log('Recording started');
         }
       } catch (e) {
-        print('Failed to toggle recording: $e');
+        log('Failed to toggle recording: $e');
       }
     }
   }
@@ -167,9 +192,9 @@ class _MyAppState extends State<MyApp> {
     if (_cameraController != null) {
       try {
         await _cameraController!.switchCamera();
-        print('Camera switched');
+        log('Camera switched');
       } catch (e) {
-        print('Failed to switch camera: $e');
+        log('Failed to switch camera: $e');
       }
     }
   }
@@ -177,12 +202,14 @@ class _MyAppState extends State<MyApp> {
   void _toggleFlash() async {
     if (_cameraController != null) {
       try {
-        _flashMode = _flashMode == FlashMode.on ? FlashMode.off : FlashMode.on;
+        // _flashMode = _flashMode == FlashMode.on ? FlashMode.off : FlashMode.on;
+        _flashMode =
+            _flashMode == FlashMode.screen ? FlashMode.off : FlashMode.screen;
         await _cameraController!.setFlashMode(_flashMode);
         setState(() {});
-        print('Flash mode changed to: ${_flashMode.name}');
+        log('Flash mode changed to: ${_flashMode.name}');
       } catch (e) {
-        print('Failed to toggle flash: $e');
+        log('Failed to toggle flash: $e');
       }
     }
   }
