@@ -7,15 +7,22 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Environment
 import android.util.Log
+import android.util.Size
 import android.view.Surface
 import android.view.TextureView
 import android.view.View
+import androidx.camera.core.AspectRatio
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCapture.ScreenFlash
 import androidx.camera.core.ImageCapture.ScreenFlashListener
 import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.video.ExperimentalPersistentRecording
 import androidx.camera.video.FallbackStrategy
@@ -105,8 +112,12 @@ class CameraView(
     private var currentFlashMode = "off"
     private var viewId: Int = 0
 
+    private var size = Size(1920, 1080)
+
     private var videoCapture: VideoCapture<Recorder>? = null
     private var recording: Recording? = null
+    private var imageAnalysis: ImageAnalysis? = null
+    private var isImageStreamActive = false
 
     private lateinit var cameraExecutor: ExecutorService
     private var cameraSelector: CameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
@@ -173,7 +184,18 @@ class CameraView(
                 }
             } else null
 
+            val resolutionSelector: ResolutionSelector = ResolutionSelector.Builder()
+                .setResolutionStrategy(
+                    ResolutionStrategy(
+                        size,
+                        ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
+                    )
+                ) // Fallback rule
+                .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
+                .build()
+
             imageCapture = ImageCapture.Builder()
+                .setResolutionSelector(resolutionSelector)
                 .setFlashMode(
                     when (currentFlashMode) {
                         "on" -> ImageCapture.FLASH_MODE_ON
@@ -199,6 +221,29 @@ class CameraView(
                 )
                 .build()
             videoCapture = withOutput(recorder)
+
+            val resolutionSelector2: ResolutionSelector = ResolutionSelector.Builder()
+                .setResolutionStrategy(
+                    ResolutionStrategy(
+                        size,
+                        ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
+                    )
+                ) // Fallback rule
+                .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
+                .build()
+
+            // Create ImageAnalysis for image stream
+            imageAnalysis = ImageAnalysis.Builder()
+                .setTargetResolution(Size(640, 480))
+                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                .build()
+                .also {
+                    it.setAnalyzer(ContextCompat.getMainExecutor(context)) { imageProxy ->
+                        // Process image here
+                        imageProxy.close()
+                    }
+                }
+
             val lifecycleOwner = iCameraPermissionRequest.iLifecycleOwner()
             try {
                 cameraProvider?.unbindAll()
@@ -207,7 +252,8 @@ class CameraView(
                     cameraSelector,
                     preview,
                     imageCapture,
-                    videoCapture
+                    videoCapture,
+                    imageAnalysis
                 )
 
                 val cameraInfo = camera?.cameraInfo
@@ -273,7 +319,18 @@ class CameraView(
             }
         } else null
 
+        val resolutionSelector: ResolutionSelector = ResolutionSelector.Builder()
+            .setResolutionStrategy(
+                ResolutionStrategy(
+                    size,
+                    ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
+                )
+            ) // Fallback rule
+            .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
+            .build()
+
         imageCapture = ImageCapture.Builder()
+            .setResolutionSelector(resolutionSelector)
             .setFlashMode(
                 when (currentFlashMode) {
                     "on" -> ImageCapture.FLASH_MODE_ON
@@ -301,6 +358,18 @@ class CameraView(
                 .build()
             videoCapture = withOutput(recorder)
         }
+
+        // Recreate ImageAnalysis if needed
+        imageAnalysis = ImageAnalysis.Builder()
+            .setTargetResolution(Size(640, 480))
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .build()
+            .also {
+                it.setAnalyzer(ContextCompat.getMainExecutor(context)) { imageProxy ->
+                    // Process image here
+                    imageProxy.close()
+                }
+            }
         val lifecycleOwner = iCameraPermissionRequest.iLifecycleOwner()
         try {
             cameraProvider?.bindToLifecycle(
@@ -308,7 +377,8 @@ class CameraView(
                 cameraSelector,
                 preview,
                 imageCapture,
-                videoCapture
+                videoCapture,
+                imageAnalysis
             )
 
             if (recording != null) {
@@ -443,6 +513,33 @@ class CameraView(
         return isRecording
     }
 
+    fun startImageStream(callback: (ImageProxy) -> Unit) {
+        if (imageAnalysis != null) {
+            isImageStreamActive = true
+            imageAnalysis?.setAnalyzer(ContextCompat.getMainExecutor(context)) { imageProxy ->
+                if (isImageStreamActive) {
+                    callback(imageProxy)
+                } else {
+                    imageProxy.close()
+                }
+            }
+        }
+    }
+
+    fun stopImageStream() {
+        isImageStreamActive = false
+        imageAnalysis?.clearAnalyzer()
+    }
+
+    fun isImageStreamActive(): Boolean {
+        return isImageStreamActive
+    }
+
+    fun setTargetResolution(width: Int, height: Int) {
+        size = Size(width, height)
+        rebindCamera()
+    }
+
     fun release() {
         // Release camera resources
         CameraControllerPlugin().unregisterCameraView(viewId)
@@ -451,6 +548,8 @@ class CameraView(
         imageCapture = null
         videoCapture = null
         recording = null
+        imageAnalysis = null
+        isImageStreamActive = false
         if (::cameraExecutor.isInitialized) {
             cameraExecutor.shutdown()
         }

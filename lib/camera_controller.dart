@@ -149,6 +149,49 @@ class CameraController {
       throw CameraException('dispose', e.message);
     }
   }
+
+  /// Start image stream for real-time image processing
+  Future<void> startImageStream() async {
+    try {
+      await _channel.invokeMethod('startImageStream', {'viewId': viewId});
+    } on PlatformException catch (e) {
+      throw CameraException('startImageStream', e.message);
+    }
+  }
+
+  /// Stop image stream
+  Future<void> stopImageStream() async {
+    try {
+      await _channel.invokeMethod('stopImageStream', {'viewId': viewId});
+    } on PlatformException catch (e) {
+      throw CameraException('stopImageStream', e.message);
+    }
+  }
+
+  /// Check if image stream is active
+  Future<bool> isImageStreamActive() async {
+    try {
+      final bool? active = await _channel.invokeMethod('isImageStreamActive', {
+        'viewId': viewId,
+      });
+      return active ?? false;
+    } on PlatformException catch (e) {
+      throw CameraException('isImageStreamActive', e.message);
+    }
+  }
+
+  /// Set target resolution for camera
+  Future<void> setTargetResolution(int width, int height) async {
+    try {
+      await _channel.invokeMethod('setTargetResolution', {
+        'viewId': viewId,
+        'width': width,
+        'height': height,
+      });
+    } on PlatformException catch (e) {
+      throw CameraException('setTargetResolution', e.message);
+    }
+  }
 }
 
 enum FlashMode { off, on, auto, torch, screen }

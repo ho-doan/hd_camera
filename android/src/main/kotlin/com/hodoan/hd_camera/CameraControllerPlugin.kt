@@ -57,6 +57,10 @@ class CameraControllerPlugin : MethodCallHandler {
             "getZoom" -> handleGetZoom(call, result, cameraView)
             "getMaxZoom" -> handleGetMaxZoom(call, result, cameraView)
             "isRecording" -> handleIsRecording(call, result, cameraView)
+            "startImageStream" -> handleStartImageStream(call, result, cameraView)
+            "stopImageStream" -> handleStopImageStream(call, result, cameraView)
+            "isImageStreamActive" -> handleIsImageStreamActive(call, result, cameraView)
+            "setTargetResolution" -> handleSetTargetResolution(call, result, cameraView)
             "dispose" -> handleDispose(call, result, cameraView)
             else -> result.notImplemented()
         }
@@ -155,6 +159,33 @@ class CameraControllerPlugin : MethodCallHandler {
     private fun handleIsRecording(call: MethodCall, result: Result, cameraView: CameraView) {
         val recording = cameraView.isRecording()
         result.success(recording)
+    }
+
+    private fun handleStartImageStream(call: MethodCall, result: Result, cameraView: CameraView) {
+        // Note: This is a simplified implementation
+        // In a real app, you'd need to pass the callback from Flutter
+        cameraView.startImageStream { imageProxy ->
+            // Process image here
+            imageProxy.close()
+        }
+        result.success(null)
+    }
+
+    private fun handleStopImageStream(call: MethodCall, result: Result, cameraView: CameraView) {
+        cameraView.stopImageStream()
+        result.success(null)
+    }
+
+    private fun handleIsImageStreamActive(call: MethodCall, result: Result, cameraView: CameraView) {
+        val active = cameraView.isImageStreamActive()
+        result.success(active)
+    }
+
+    private fun handleSetTargetResolution(call: MethodCall, result: Result, cameraView: CameraView) {
+        val width = call.argument<Int>("width") ?: 1920
+        val height = call.argument<Int>("height") ?: 1080
+        cameraView.setTargetResolution(width, height)
+        result.success(null)
     }
 
     private fun handleDispose(call: MethodCall, result: Result, cameraView: CameraView) {
