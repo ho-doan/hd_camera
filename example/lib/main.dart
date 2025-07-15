@@ -20,12 +20,21 @@ class MyApp extends StatefulWidget {
 class _MyAppState extends State<MyApp> {
   CameraController? _cameraController;
   bool _isRecording = false;
-  FlashMode _flashMode = FlashMode.auto;
+  FlashMode _flashMode = FlashMode.off;
+  bool _volumeButtonCaptureEnabled = false;
 
   String? _imagePath;
   String? _videoPath;
 
+  Size? maxResolution;
+
+  Size? _selectedResolution;
+
+  bool _isCameraPaused = false;
+
   VideoPlayerController? _videoController;
+
+  VideoQuality _videoQuality = VideoQuality.highest;
 
   @override
   void initState() {
@@ -50,7 +59,12 @@ class _MyAppState extends State<MyApp> {
               height: 100,
               child: Row(
                 children: [
-                  if (_imagePath != null) Image.file(File(_imagePath!)),
+                  if (_imagePath != null)
+                    Image.file(
+                      File(_imagePath!),
+                      height: double.infinity,
+                      fit: BoxFit.fitHeight,
+                    ),
                   if (_videoPath != null)
                     Stack(
                       children: [
@@ -80,19 +94,12 @@ class _MyAppState extends State<MyApp> {
               ),
             ),
             Expanded(
-              child: Container(
-                margin: const EdgeInsets.all(16.0),
-                decoration: BoxDecoration(
-                  border: Border.all(color: Colors.grey),
-                  borderRadius: BorderRadius.circular(8.0),
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.all(Radius.circular(8.0)),
-                  child: HdCameraWidget(
-                    creationParams: {'cameraId': '0', 'resolution': 'high'},
-                    onPlatformViewCreated: _onCameraViewCreated,
-                    onControllerCreated: _onControllerCreated,
-                  ),
+              child: AspectRatio(
+                aspectRatio: _selectedResolution?.aspectRatio ?? 1,
+                child: HdCameraWidget(
+                  creationParams: {'cameraId': '0', 'resolution': 'high'},
+                  onPlatformViewCreated: _onCameraViewCreated,
+                  onControllerCreated: _onControllerCreated,
                 ),
               ),
             ),
@@ -120,14 +127,103 @@ class _MyAppState extends State<MyApp> {
                     icon: const Icon(Icons.switch_camera),
                     tooltip: 'Switch Camera',
                   ),
+                  Builder(
+                    builder: (context) {
+                      final icon = switch (_flashMode) {
+                        FlashMode.off => Icons.flash_off,
+                        FlashMode.on => Icons.flash_on,
+                        FlashMode.torch => Icons.flutter_dash_outlined,
+                        FlashMode.auto => Icons.flash_auto,
+                        FlashMode.screen => Icons.flashlight_on,
+                      };
+                      return IconButton(
+                        onPressed: _toggleFlash,
+                        icon: Icon(icon),
+                        tooltip: 'Toggle Flash',
+                      );
+                    },
+                  ),
                   IconButton(
-                    onPressed: _toggleFlash,
+                    onPressed: () {
+                      if (_isCameraPaused) {
+                        _cameraController?.resumeCamera();
+                      } else {
+                        _cameraController?.pauseCamera();
+                      }
+                      setState(() {
+                        _isCameraPaused = !_isCameraPaused;
+                      });
+                    },
                     icon: Icon(
-                      _flashMode == FlashMode.screen
-                          ? Icons.flash_on
-                          : Icons.flash_off,
+                      _isCameraPaused ? Icons.play_arrow : Icons.pause,
                     ),
-                    tooltip: 'Toggle Flash',
+                    tooltip: _isCameraPaused ? 'Resume Camera' : 'Pause Camera',
+                  ),
+                  IconButton(
+                    onPressed: _toggleVolumeButtonCapture,
+                    icon: Icon(
+                      _volumeButtonCaptureEnabled
+                          ? Icons.volume_up
+                          : Icons.volume_off,
+                    ),
+                    tooltip:
+                        _volumeButtonCaptureEnabled
+                            ? 'Disable Volume Button Capture'
+                            : 'Enable Volume Button Capture',
+                  ),
+
+                  if (maxResolution != null)
+                    PopupMenuButton(
+                      initialValue: _selectedResolution,
+                      onSelected: (value) {
+                        log('========== Selected: $value');
+                        setState(() {
+                          _selectedResolution = value;
+                        });
+                        _cameraController?.setTargetResolution(value);
+                      },
+                      itemBuilder:
+                          (context) => [
+                            for (int i = 1; i <= 10; i++)
+                              PopupMenuItem(
+                                value: Size(
+                                  (maxResolution!.width * (i / 10)),
+                                  (maxResolution!.height * (i / 10)),
+                                ),
+                                child: Text(
+                                  '${(maxResolution!.width * (i / 10)).toInt()}x${(maxResolution!.height * (i / 10)).toInt()}',
+                                ),
+                              ),
+                          ],
+                      child: Text(
+                        '${_selectedResolution?.width.toInt()}x${_selectedResolution?.height.toInt()}',
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.all(16.0),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  PopupMenuButton<VideoQuality>(
+                    initialValue: _videoQuality,
+                    onSelected: (value) {
+                      log('========== Selected: $value');
+                      setState(() {
+                        _videoQuality = value;
+                      });
+                    },
+                    itemBuilder:
+                        (context) => [
+                          for (var quality in VideoQuality.values)
+                            PopupMenuItem(
+                              value: quality,
+                              child: Text(quality.name),
+                            ),
+                        ],
+                    child: Text(_videoQuality.name),
                   ),
                 ],
               ),
@@ -139,24 +235,68 @@ class _MyAppState extends State<MyApp> {
   }
 
   void _onCameraViewCreated(int id) {
-    log('Camera view created with id: $id');
+    log('========== Camera view created with id: $id');
   }
 
-  void _onControllerCreated(CameraController controller) {
+  void _onControllerCreated(CameraController controller) async {
     _cameraController = controller;
-    log('Camera controller created');
+
+    // Enable volume button capture by default
+    final volumeCaptureStream = await controller.enableVolumeButtonCapture();
+    volumeCaptureStream.listen((imagePath) {
+      log('========== Photo captured via volume button: $imagePath');
+      setState(() {
+        _imagePath = imagePath;
+      });
+    });
+
+    setState(() {
+      _volumeButtonCaptureEnabled = true;
+    });
+
+    log('========== Camera controller created');
+    try {
+      maxResolution = await controller.getMaxResolution();
+      setState(() {});
+    } catch (e) {
+      log('========== Failed to get max resolution: $e');
+    }
+    log('========== Max resolution: $maxResolution');
+  }
+
+  void _toggleVolumeButtonCapture() async {
+    if (_cameraController != null) {
+      if (_volumeButtonCaptureEnabled) {
+        await _cameraController!.disableVolumeButtonCapture();
+        setState(() {
+          _volumeButtonCaptureEnabled = false;
+        });
+      } else {
+        final volumeCaptureStream =
+            await _cameraController!.enableVolumeButtonCapture();
+        volumeCaptureStream.listen((imagePath) {
+          log('========== Photo captured via volume button: $imagePath');
+          setState(() {
+            _imagePath = imagePath;
+          });
+        });
+        setState(() {
+          _volumeButtonCaptureEnabled = true;
+        });
+      }
+    }
   }
 
   void _capturePhoto() async {
     if (_cameraController != null) {
       try {
         final imagePath = await _cameraController!.capturePhoto();
-        log('Photo captured: $imagePath');
+        log('========== Photo captured: $imagePath');
         setState(() {
           _imagePath = imagePath;
         });
       } catch (e) {
-        log('Failed to capture photo: $e');
+        log('========== Failed to capture photo: $e');
       }
     }
   }
@@ -171,19 +311,19 @@ class _MyAppState extends State<MyApp> {
           setState(() {
             _isRecording = false;
           });
-          log('Recording stopped: $videoPath');
+          log('========== Recording stopped: $videoPath');
           setState(() {
             _videoPath = videoPath;
           });
         } else {
-          await _cameraController!.startRecording();
+          await _cameraController!.startRecording(quality: _videoQuality);
           setState(() {
             _isRecording = true;
           });
-          log('Recording started');
+          log('========== Recording started');
         }
       } catch (e) {
-        log('Failed to toggle recording: $e');
+        log('========== Failed to toggle recording: $e');
       }
     }
   }
@@ -192,9 +332,11 @@ class _MyAppState extends State<MyApp> {
     if (_cameraController != null) {
       try {
         await _cameraController!.switchCamera();
-        log('Camera switched');
+        log('========== Camera switched');
+        maxResolution = await _cameraController!.getMaxResolution();
+        setState(() {});
       } catch (e) {
-        log('Failed to switch camera: $e');
+        log('========== Failed to switch camera: $e');
       }
     }
   }
@@ -202,14 +344,19 @@ class _MyAppState extends State<MyApp> {
   void _toggleFlash() async {
     if (_cameraController != null) {
       try {
-        // _flashMode = _flashMode == FlashMode.on ? FlashMode.off : FlashMode.on;
-        _flashMode =
-            _flashMode == FlashMode.screen ? FlashMode.off : FlashMode.screen;
+        final newFlashMode = switch (_flashMode) {
+          FlashMode.off => FlashMode.on,
+          FlashMode.on => FlashMode.torch,
+          FlashMode.torch => FlashMode.auto,
+          FlashMode.auto => FlashMode.screen,
+          FlashMode.screen => FlashMode.off,
+        };
+        _flashMode = newFlashMode;
         await _cameraController!.setFlashMode(_flashMode);
         setState(() {});
-        log('Flash mode changed to: ${_flashMode.name}');
+        log('========== Flash mode changed to: ${_flashMode.name}');
       } catch (e) {
-        log('Failed to toggle flash: $e');
+        log('========== Failed to toggle flash: $e');
       }
     }
   }

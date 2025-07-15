@@ -1,25 +1,19 @@
 package com.hodoan.hd_camera
 
-import android.content.Context
-import android.hardware.camera2.CameraCharacteristics
-import android.hardware.camera2.CameraDevice
-import android.hardware.camera2.CameraManager
-import android.hardware.camera2.CaptureRequest
-import android.media.MediaRecorder
-import android.os.Environment
 import android.util.Log
+import androidx.annotation.OptIn
+import androidx.camera.video.ExperimentalPersistentRecording
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.MethodChannel.MethodCallHandler
 import io.flutter.plugin.common.MethodChannel.Result
-import java.io.File
-import java.text.SimpleDateFormat
-import java.util.*
 
 class CameraControllerPlugin : MethodCallHandler {
-    private val channel = MethodChannel(FlutterEngineProvider.getBinaryMessenger(), "hd_camera_controller")
+    private val channel =
+        MethodChannel(FlutterEngineProvider.getBinaryMessenger(), "hd_camera_controller")
     private val cameraViews = mutableMapOf<Int, CameraView>()
-    
+
     init {
         channel.setMethodCallHandler(this)
     }
@@ -61,7 +55,37 @@ class CameraControllerPlugin : MethodCallHandler {
             "stopImageStream" -> handleStopImageStream(call, result, cameraView)
             "isImageStreamActive" -> handleIsImageStreamActive(call, result, cameraView)
             "setTargetResolution" -> handleSetTargetResolution(call, result, cameraView)
+            "pauseCamera" -> handlePauseCamera(call, result, cameraView)
+            "resumeCamera" -> handleResumeCamera(call, result, cameraView)
+            "isPaused" -> handleIsPaused(call, result, cameraView)
+            "getMaxResolution" -> handleGetMaxResolution(call, result, cameraView)
+            "getCurrentResolution" -> handleGetCurrentResolution(call, result, cameraView)
+            "getCurrentResolutionPreset" -> handleGetCurrentResolutionPreset(
+                call,
+                result,
+                cameraView
+            )
+
+            "getAvailableResolutions" -> handleGetAvailableResolutions(call, result, cameraView)
+            "setResolutionPreset" -> handleSetResolutionPreset(call, result, cameraView)
+            "debugResolution" -> handleDebugResolution(call, result, cameraView)
+            "debugResolutionMatching" -> handleDebugResolutionMatching(call, result, cameraView)
+            "enableVolumeButtonCapture" -> handleEnableVolumeButtonCapture(call, result, cameraView)
+            "disableVolumeButtonCapture" -> handleDisableVolumeButtonCapture(
+                call,
+                result,
+                cameraView
+            )
+
+            "isVolumeButtonCaptureEnabled" -> handleIsVolumeButtonCaptureEnabled(
+                call,
+                result,
+                cameraView
+            )
+
+            "setBrightnessThreshold" -> handleSetBrightnessThreshold(call, result, cameraView)
             "dispose" -> handleDispose(call, result, cameraView)
+            "setVideoQuality" -> handleSetVideoQuality(call, result, cameraView)
             else -> result.notImplemented()
         }
     }
@@ -69,7 +93,7 @@ class CameraControllerPlugin : MethodCallHandler {
     private fun handleFocus(call: MethodCall, result: Result, cameraView: CameraView) {
         val x = call.argument<Double>("x") ?: 0.5
         val y = call.argument<Double>("y") ?: 0.5
-        
+
         cameraView.focus(x, y) { success ->
             if (success) {
                 result.success(null)
@@ -89,8 +113,10 @@ class CameraControllerPlugin : MethodCallHandler {
         }
     }
 
+    @OptIn(ExperimentalPersistentRecording::class)
     private fun handleStartRecording(call: MethodCall, result: Result, cameraView: CameraView) {
-        cameraView.startRecording { success ->
+        val qualityStr = call.argument<String>("quality") ?: "HIGHEST"
+        cameraView.startRecording(qualityStr) { success ->
             if (success) {
                 result.success(null)
             } else {
@@ -176,12 +202,20 @@ class CameraControllerPlugin : MethodCallHandler {
         result.success(null)
     }
 
-    private fun handleIsImageStreamActive(call: MethodCall, result: Result, cameraView: CameraView) {
+    private fun handleIsImageStreamActive(
+        call: MethodCall,
+        result: Result,
+        cameraView: CameraView
+    ) {
         val active = cameraView.isImageStreamActive()
         result.success(active)
     }
 
-    private fun handleSetTargetResolution(call: MethodCall, result: Result, cameraView: CameraView) {
+    private fun handleSetTargetResolution(
+        call: MethodCall,
+        result: Result,
+        cameraView: CameraView
+    ) {
         val width = call.argument<Int>("width") ?: 1920
         val height = call.argument<Int>("height") ?: 1080
         cameraView.setTargetResolution(width, height)
@@ -192,16 +226,181 @@ class CameraControllerPlugin : MethodCallHandler {
         cameraView.release()
         result.success(null)
     }
+
+    private fun handlePauseCamera(call: MethodCall, result: Result, cameraView: CameraView) {
+        cameraView.pauseCamera { success ->
+            if (success) {
+                result.success(null)
+            } else {
+                result.error("PAUSE_CAMERA_FAILED", "Failed to pause camera", null)
+            }
+        }
+    }
+
+    private fun handleResumeCamera(call: MethodCall, result: Result, cameraView: CameraView) {
+        cameraView.resumeCamera { success ->
+            if (success) {
+                result.success(null)
+            } else {
+                result.error("RESUME_CAMERA_FAILED", "Failed to resume camera", null)
+            }
+        }
+    }
+
+    private fun handleIsPaused(call: MethodCall, result: Result, cameraView: CameraView) {
+        val paused = cameraView.isPaused()
+        result.success(paused)
+    }
+
+    private fun handleGetMaxResolution(call: MethodCall, result: Result, cameraView: CameraView) {
+        val maxResolution = cameraView.getMaxResolution()
+        if (maxResolution != null) {
+            result.success(
+                mapOf(
+                    "width" to maxResolution.width,
+                    "height" to maxResolution.height
+                )
+            )
+        } else {
+            result.error("GET_MAX_RESOLUTION_FAILED", "Failed to get max resolution", null)
+        }
+    }
+
+    private fun handleGetCurrentResolution(
+        call: MethodCall,
+        result: Result,
+        cameraView: CameraView
+    ) {
+        val currentResolution = cameraView.getCurrentResolution()
+        result.success(
+            mapOf(
+                "width" to currentResolution.width,
+                "height" to currentResolution.height
+            )
+        )
+    }
+
+    private fun handleDebugResolution(call: MethodCall, result: Result, cameraView: CameraView) {
+        cameraView.debugResolution()
+        result.success(null)
+    }
+
+    private fun handleGetCurrentResolutionPreset(
+        call: MethodCall,
+        result: Result,
+        cameraView: CameraView
+    ) {
+        val preset = cameraView.getCurrentResolutionPreset()
+        result.success(preset.name)
+    }
+
+    private fun handleGetAvailableResolutions(
+        call: MethodCall,
+        result: Result,
+        cameraView: CameraView
+    ) {
+        val presets = cameraView.getAvailableResolutions()
+        result.success(presets.map { it.name })
+    }
+
+    private fun handleSetResolutionPreset(
+        call: MethodCall,
+        result: Result,
+        cameraView: CameraView
+    ) {
+        val presetName = call.argument<String>("preset") ?: "MEDIUM"
+        val preset = ResolutionPreset.fromString(presetName)
+        cameraView.setResolutionPreset(preset)
+        result.success(null)
+    }
+
+    private fun handleDebugResolutionMatching(
+        call: MethodCall,
+        result: Result,
+        cameraView: CameraView
+    ) {
+        val width = call.argument<Int>("width") ?: 1920
+        val height = call.argument<Int>("height") ?: 1080
+        cameraView.debugResolutionMatching(width, height)
+        result.success(null)
+    }
+
+    private fun handleEnableVolumeButtonCapture(
+        call: MethodCall,
+        result: Result,
+        cameraView: CameraView
+    ) {
+
+        // Create EventChannel for volume button capture events
+        val viewId = call.argument<Int>("viewId") ?: 0
+        val eventName = "_volume_capture_$viewId"
+        val eventChannel = EventChannel(
+            FlutterEngineProvider.getBinaryMessenger(),
+            eventName
+        )
+
+        Log.d(
+            CameraControllerPlugin::class.simpleName,
+            "====== handleEnableVolumeButtonCapture: $eventName"
+        )
+
+        eventChannel.setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                cameraView.enableVolumeButtonCapture(events)
+            }
+
+            override fun onCancel(arguments: Any?) {
+                cameraView.disableVolumeButtonCapture()
+            }
+        })
+
+        result.success(null)
+    }
+
+    private fun handleDisableVolumeButtonCapture(
+        call: MethodCall,
+        result: Result,
+        cameraView: CameraView
+    ) {
+        cameraView.disableVolumeButtonCapture()
+        result.success(null)
+    }
+
+    private fun handleIsVolumeButtonCaptureEnabled(
+        call: MethodCall,
+        result: Result,
+        cameraView: CameraView
+    ) {
+        val enabled = cameraView.isVolumeButtonCaptureEnabled()
+        result.success(enabled)
+    }
+
+    private fun handleSetBrightnessThreshold(
+        call: MethodCall,
+        result: Result,
+        cameraView: CameraView
+    ) {
+        val threshold = call.argument<Double>("threshold") ?: 0.3
+        cameraView.setBrightnessThreshold(threshold)
+        result.success(null)
+    }
+
+    private fun handleSetVideoQuality(call: MethodCall, result: Result, cameraView: CameraView) {
+        val qualityStr = call.argument<String>("quality") ?: "HIGHEST"
+        cameraView.setQualityVideo(qualityStr) {
+            result.success(null)
+        }
+    }
 }
 
 // Singleton to provide access to the Flutter engine's binary messenger
 object FlutterEngineProvider {
     private var binaryMessenger: io.flutter.plugin.common.BinaryMessenger? = null
-    
+
     fun setBinaryMessenger(messenger: io.flutter.plugin.common.BinaryMessenger) {
         binaryMessenger = messenger
     }
-    
+
     fun getBinaryMessenger(): io.flutter.plugin.common.BinaryMessenger {
         return binaryMessenger ?: throw IllegalStateException("BinaryMessenger not initialized")
     }

@@ -1,18 +1,11 @@
 package com.hodoan.hd_camera
 
-import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
-import androidx.activity.ComponentActivity
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import android.widget.Toast
-import androidx.activity.result.ActivityResultLauncher
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ActivityCompat
 import androidx.lifecycle.LifecycleOwner
-//import androidx.core.app.ComponentActivity
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
@@ -53,7 +46,7 @@ class HdCameraPlugin : FlutterPlugin, MethodCallHandler, ActivityAware, ICameraP
 
     override fun onMethodCall(call: MethodCall, result: Result) {
         if (call.method == "getPlatformVersion") {
-            result.success("Android ${android.os.Build.VERSION.RELEASE}")
+            result.success("Android ${Build.VERSION.RELEASE}")
         } else {
             result.notImplemented()
         }
@@ -63,26 +56,6 @@ class HdCameraPlugin : FlutterPlugin, MethodCallHandler, ActivityAware, ICameraP
         channel.setMethodCallHandler(null)
         activity = null
     }
-
-    private val activityResultLauncher =
-        (activity as? ComponentActivity)?.registerForActivityResult(
-            ActivityResultContracts.RequestMultiplePermissions()
-        )
-        { permissions ->
-            // Handle Permission granted/rejected
-            var permissionGranted = true
-            permissions.entries.forEach {
-                if (it.key in CameraView.REQUIRED_PERMISSIONS && !it.value)
-                    permissionGranted = false
-            }
-            if (!permissionGranted) {
-                Toast.makeText(
-                    context,
-                    "Permission request denied",
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-        }
 
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {
         activity = binding.activity
