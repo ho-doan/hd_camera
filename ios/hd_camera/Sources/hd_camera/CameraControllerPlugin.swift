@@ -2,17 +2,15 @@ import Flutter
 import UIKit
 import AVFoundation
 
-class CameraControllerPlugin: NSObject, FlutterPlugin {
+class CameraControllerPlugin: NSObject {
     private var cameraViews: [Int: CameraView] = [:]
     
-    static func register(with registrar: FlutterPluginRegistrar) {
-        let channel = FlutterMethodChannel(name: "hd_camera_controller", binaryMessenger: registrar.messenger())
-        let instance = CameraControllerPlugin()
-        registrar.addMethodCallDelegate(instance, channel: channel)
-    }
-    
-    func registerCameraView(viewId: Int, cameraView: CameraView) {
+    func registerCameraView(viewId: Int, cameraView: CameraView, messenger: FlutterBinaryMessenger) {
+        FlutterMethodChannel(name: "hd_camera_controller", binaryMessenger: messenger).setMethodCallHandler(handle)
+        FlutterMethodChannel(name: "hd_camera_flutter_\(viewId)", binaryMessenger: messenger).invokeMethod("onInitialized", arguments: nil)
+        
         cameraViews[viewId] = cameraView
+        print("viewId = \(viewId) \(cameraViews[viewId] != nil)")
     }
     
     func unregisterCameraView(viewId: Int) {
@@ -25,6 +23,7 @@ class CameraControllerPlugin: NSObject, FlutterPlugin {
             result(FlutterError(code: "INVALID_ARGUMENT", message: "viewId is required", details: nil))
             return
         }
+        print("viewId = \(viewId) \(cameraViews[viewId] != nil) \(cameraViews.count)")
         
         guard let cameraView = cameraViews[viewId] else {
             result(FlutterError(code: "CAMERA_NOT_FOUND", message: "Camera view not found for id: \(viewId)", details: nil))

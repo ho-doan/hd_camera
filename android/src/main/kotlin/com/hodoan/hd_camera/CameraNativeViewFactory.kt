@@ -41,6 +41,7 @@ import androidx.camera.video.VideoRecordEvent
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.StandardMessageCodec
 import io.flutter.plugin.platform.PlatformView
 import io.flutter.plugin.platform.PlatformViewFactory
@@ -104,7 +105,7 @@ class CameraNativeView(
 ) : PlatformView {
 
     private val cameraView: CameraView =
-        CameraView(context, iCameraPermissionRequest)
+        CameraView(context, messenger, iCameraPermissionRequest)
 
     init {
         // Set the view ID for controller registration
@@ -129,6 +130,7 @@ class CameraNativeView(
 @SuppressLint("ViewConstructor")
 class CameraView(
     context: Context,
+    private val messenger: BinaryMessenger,
     private val iCameraPermissionRequest: ICameraPermissionRequest,
 ) : TextureView(context) {
 
@@ -374,6 +376,11 @@ class CameraView(
 //                    videoCapture,
                     imageAnalysis
                 )
+
+                MethodChannel(
+                    messenger,
+                    "hd_camera_flutter_${viewId}"
+                ).invokeMethod("onInitialized", {})
 
                 val cameraInfo = camera?.cameraInfo
 
@@ -766,8 +773,10 @@ class CameraView(
     }
 
     fun setZoom(zoom: Double, callback: (Boolean) -> Unit) {
+        maxZoom = getMaxZoom()
         if (zoom in 1.0..maxZoom) {
             currentZoom = zoom
+            camera?.cameraControl?.setZoomRatio(zoom.toFloat())
             // Implement zoom setting logic
             callback(true)
         } else {
@@ -780,7 +789,7 @@ class CameraView(
     }
 
     fun getMaxZoom(): Double {
-        return maxZoom
+        return (camera?.cameraInfo?.zoomState?.value?.maxZoomRatio ?: maxZoom).toDouble()
     }
 
     fun isRecording(): Boolean {

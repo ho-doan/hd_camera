@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:developer' show log;
 
 import 'package:flutter/services.dart';
@@ -7,7 +8,32 @@ class CameraController {
   final MethodChannel _channel;
 
   CameraController(this.viewId)
-    : _channel = const MethodChannel('hd_camera_controller');
+    : _channel = const MethodChannel('hd_camera_controller'),
+      _flutterChannel = MethodChannel('hd_camera_flutter_$viewId'),
+      _isInitialized = Completer<bool>();
+
+  late final MethodChannel _flutterChannel;
+
+  late final Completer<bool> _isInitialized;
+
+  Timer? _timer;
+
+  Future<bool> init() async {
+    _timer = Timer(const Duration(milliseconds: 3000), () {
+      if (!_isInitialized.isCompleted) {
+        _isInitialized.complete(true);
+      }
+    });
+    _flutterChannel.setMethodCallHandler((call) async {
+      if (call.method == 'onInitialized') {
+        _timer?.cancel();
+        if (!_isInitialized.isCompleted) {
+          _isInitialized.complete(true);
+        }
+      }
+    });
+    return _isInitialized.future;
+  }
 
   /// Focus the camera at the specified point
   /// [x] and [y] are normalized coordinates (0.0 to 1.0)

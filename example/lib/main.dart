@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:developer' show log;
 import 'dart:io';
 
@@ -31,6 +32,10 @@ class _MyAppState extends State<MyApp> {
   Size? _selectedResolution;
 
   bool _isCameraPaused = false;
+
+  double _maxZoom = 1.0;
+
+  double _zoom = 1.0;
 
   VideoPlayerController? _videoController;
 
@@ -225,6 +230,20 @@ class _MyAppState extends State<MyApp> {
                         ],
                     child: Text(_videoQuality.name),
                   ),
+                  Slider(
+                    value: _zoom,
+                    max: _maxZoom,
+                    min: 1,
+                    onChanged: (value) {
+                      setState(() {
+                        _zoom = value;
+                      });
+                      _zoomTimer?.cancel();
+                      _zoomTimer = Timer(const Duration(milliseconds: 600), () {
+                        _cameraController?.setZoom(_zoom);
+                      });
+                    },
+                  ),
                 ],
               ),
             ),
@@ -234,12 +253,16 @@ class _MyAppState extends State<MyApp> {
     );
   }
 
+  Timer? _zoomTimer;
+
   void _onCameraViewCreated(int id) {
     log('========== Camera view created with id: $id');
   }
 
   void _onControllerCreated(CameraController controller) async {
     _cameraController = controller;
+
+    await controller.init();
 
     // Enable volume button capture by default
     final volumeCaptureStream = await controller.enableVolumeButtonCapture();
@@ -249,6 +272,8 @@ class _MyAppState extends State<MyApp> {
         _imagePath = imagePath;
       });
     });
+
+    _maxZoom = await _cameraController!.getMaxZoom();
 
     setState(() {
       _volumeButtonCaptureEnabled = true;
@@ -334,6 +359,7 @@ class _MyAppState extends State<MyApp> {
         await _cameraController!.switchCamera();
         log('========== Camera switched');
         maxResolution = await _cameraController!.getMaxResolution();
+        _maxZoom = await _cameraController!.getMaxZoom();
         setState(() {});
       } catch (e) {
         log('========== Failed to switch camera: $e');
