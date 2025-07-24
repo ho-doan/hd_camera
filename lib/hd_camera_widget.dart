@@ -5,14 +5,12 @@ import 'camera_controller.dart';
 
 class HdCameraWidget extends StatefulWidget {
   final Map<String, dynamic>? creationParams;
-  final PlatformViewCreatedCallback? onPlatformViewCreated;
-  final void Function(CameraController)? onControllerCreated;
+  final void Function(CameraController)? onControllerCreated2;
 
   const HdCameraWidget({
     super.key,
     this.creationParams,
-    this.onPlatformViewCreated,
-    this.onControllerCreated,
+    this.onControllerCreated2,
   });
 
   @override
@@ -20,7 +18,7 @@ class HdCameraWidget extends StatefulWidget {
 }
 
 class _HdCameraWidgetState extends State<HdCameraWidget> {
-  CameraController? _controller;
+  CameraController? _controller2;
 
   @override
   Widget build(BuildContext context) {
@@ -55,14 +53,13 @@ class _HdCameraWidgetState extends State<HdCameraWidget> {
   }
 
   void _onPlatformViewCreated(int id) {
-    _controller = CameraController(id);
-    widget.onPlatformViewCreated?.call(id);
-    widget.onControllerCreated?.call(_controller!);
+    _controller2 = CameraController(viewId: id);
+    widget.onControllerCreated2?.call(_controller2!);
   }
 
   @override
   void dispose() {
-    _controller?.dispose();
+    _controller2?.dispose();
     super.dispose();
   }
 }

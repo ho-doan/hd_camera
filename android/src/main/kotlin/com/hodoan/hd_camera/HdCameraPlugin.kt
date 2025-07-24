@@ -33,10 +33,6 @@ class HdCameraPlugin : FlutterPlugin, MethodCallHandler, ActivityAware, ICameraP
         context = flutterPluginBinding.applicationContext
         channel.setMethodCallHandler(this)
 
-        // Initialize the controller plugin
-        FlutterEngineProvider.setBinaryMessenger(flutterPluginBinding.binaryMessenger)
-        CameraControllerPlugin()
-
         // Register the camera view factory
         val cameraViewFactory = CameraNativeViewFactory(flutterPluginBinding.binaryMessenger, this)
         flutterPluginBinding.platformViewRegistry.registerViewFactory(

@@ -22,8 +22,6 @@ import androidx.camera.core.CameraInfo
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
-import androidx.camera.core.ImageCapture.ScreenFlash
-import androidx.camera.core.ImageCapture.ScreenFlashListener
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
@@ -60,16 +58,8 @@ enum class ResolutionPreset(val width: Int, val height: Int) {
     MAX(4032, 3024);
 
     companion object {
-        fun fromString(name: String): ResolutionPreset {
-            return try {
-                when (name.uppercase()) {
-                    "VERY_HIGH" -> VERY_HIGH
-                    "ULTRA_HIGH" -> ULTRA_HIGH
-                    else -> valueOf(name.uppercase())
-                }
-            } catch (e: IllegalArgumentException) {
-                MEDIUM // Default fallback
-            }
+        fun fromResolutionPresetEnum(e: ResolutionPresetEnum): ResolutionPreset {
+            return valueOf(e.name)
         }
     }
 }
@@ -100,18 +90,14 @@ class CameraNativeView(
     context: Context,
     viewId: Int,
     creationParams: Map<String?, Any?>?,
-    private val messenger: BinaryMessenger,
+    messenger: BinaryMessenger,
     iCameraPermissionRequest: ICameraPermissionRequest,
 ) : PlatformView {
 
     private val cameraView: CameraView =
-        CameraView(context, messenger, iCameraPermissionRequest)
+        CameraView(context, messenger, iCameraPermissionRequest, viewId)
 
     init {
-        // Set the view ID for controller registration
-        cameraView.setViewId(viewId)
-
-        // Initialize camera view with parameters if provided
         creationParams?.let { params ->
             // Handle any initialization parameters here
             // For example: camera resolution, flash mode, etc.
@@ -132,6 +118,7 @@ class CameraView(
     context: Context,
     private val messenger: BinaryMessenger,
     private val iCameraPermissionRequest: ICameraPermissionRequest,
+    private val viewId: Int
 ) : TextureView(context) {
 
     private var imageCapture: ImageCapture? = null
@@ -139,8 +126,7 @@ class CameraView(
     private var isRecording = false
     private var currentZoom = 1.0
     private var maxZoom = 1.0
-    private var currentFlashMode = "off"
-    private var viewId: Int = 0
+    private var currentFlashMode = FlashMode.OFF
 
     private var currentResolutionPreset = ResolutionPreset.MEDIUM
     private var availableResolutions: List<ResolutionPreset> = emptyList()
@@ -153,8 +139,8 @@ class CameraView(
     private var volumeButtonCaptureEnabled = false
     private var audioManager: AudioManager? = null
     private var vibrator: Vibrator? = null
-    private var volumeButtonCaptureStream: io.flutter.plugin.common.EventChannel.EventSink? = null
-    private var brightnessThreshold = 0.3 // 30% brightness threshold
+    // TODO(hodoan): private variable
+    var brightnessThreshold = 0.3 // 30% brightness threshold
 
     private var quality = Quality.HD
     private var qualityDefault = Quality.HD
@@ -166,11 +152,27 @@ class CameraView(
     private var lastResolutionPreset: ResolutionPreset? = null
     private var lastQuality: Quality = Quality.HIGHEST
 
+    private var controllerImpl: CameraControllerImpl = CameraControllerImpl(messenger, viewId, this)
+
     init {
         if (allPermissionsGranted()) {
             setupCamera()
         } else {
             requestPermissions()
+        }
+    }
+
+    fun initialize(callback: (Result<MessageData>) -> Unit) {
+        try {
+            if (allPermissionsGranted()) {
+                setupCamera()
+            } else {
+                requestPermissions()
+            }
+            callback(Result.success(MessageData(Code.SUCCESS)))
+        } catch (exc: Exception) {
+            Log.e("CameraXApp", "Failed to initialize camera", exc)
+            callback(Result.failure(exc))
         }
     }
 
@@ -186,12 +188,6 @@ class CameraView(
                     add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
                 }
             }.toTypedArray()
-    }
-
-    fun setViewId(id: Int) {
-        viewId = id
-        // Register with controller plugin
-        CameraControllerPlugin().registerCameraView(id, this)
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
@@ -213,8 +209,8 @@ class CameraView(
                     }
                 }
 
-                volumeButtonCaptureStream?.let {
-
+                val hasEvent = controllerImpl.buttonEvent.hasEvent()
+                if (hasEvent && volumeButtonCaptureEnabled) {
                     capturePhoto { imagePath ->
                         if (imagePath != null) {
                             Log.d(
@@ -222,7 +218,7 @@ class CameraView(
                                 "================ Photo captured via volume button: $imagePath"
                             )
                             // Send event to Flutter
-                            it.success(imagePath)
+                            controllerImpl.buttonEvent.success(imagePath)
                             // Additional haptic feedback for successful capture
                             vibrator?.let { v ->
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -239,14 +235,13 @@ class CameraView(
                             }
                         } else {
                             Log.e(TAG, "Failed to capture photo via volume button")
-                            volumeButtonCaptureStream?.error(
+                            controllerImpl.buttonEvent.error(
                                 "CAPTURE_ERROR",
-                                "Failed to capture photo",
-                                null
+                                "Failed to capture photo"
                             )
                         }
                     }
-                    return true // Consume the event
+                    return true
                 }
             }
         }
@@ -273,26 +268,11 @@ class CameraView(
         }
     }
 
-    private fun getPresetForQuality(quality: Quality): ResolutionPreset {
-        return when (quality) {
-            Quality.SD -> ResolutionPreset.LOW
-            Quality.HD -> ResolutionPreset.MEDIUM
-            Quality.FHD -> ResolutionPreset.HIGH
-            Quality.UHD -> ResolutionPreset.ULTRA_HIGH
-            Quality.LOWEST -> ResolutionPreset.LOW
-            else -> ResolutionPreset.HIGH
-        }
-    }
-
     private fun getCurrentPreviewSize(): Size {
         return if (isRecordingVideo) getResolutionForQuality(quality) else Size(
             currentResolutionPreset.width,
             currentResolutionPreset.height
         )
-    }
-
-    private fun getCurrentPreset(): ResolutionPreset {
-        return if (isRecordingVideo) getPresetForQuality(quality) else currentResolutionPreset
     }
 
     private fun setupCamera() {
@@ -302,23 +282,6 @@ class CameraView(
             val preview = Preview.Builder().build().also {
                 it.surfaceProvider = createSurfaceProvider()
             }
-            // Create ScreenFlash first if needed
-            val screenFlash = if (currentFlashMode == "screen") {
-                object : ScreenFlash {
-                    override fun apply(
-                        expirationTimeMillis: Long,
-                        screenFlashListener: ScreenFlashListener
-                    ) {
-                        // Implement screen flash logic here
-                        // For now, just call onCompleted immediately
-                        screenFlashListener.onCompleted()
-                    }
-
-                    override fun clear() {
-                        // Clear screen flash effect
-                    }
-                }
-            } else null
 
 //            val resolutionSelector: ResolutionSelector = ResolutionSelector.Builder()
 //                .setResolutionStrategy(
@@ -335,19 +298,12 @@ class CameraView(
                 .setTargetResolution(previewSize)
                 .setFlashMode(
                     when (currentFlashMode) {
-                        "on" -> ImageCapture.FLASH_MODE_ON
-                        "off" -> ImageCapture.FLASH_MODE_OFF
-                        "auto" -> ImageCapture.FLASH_MODE_AUTO
-                        "screen" -> ImageCapture.FLASH_MODE_SCREEN
+                        FlashMode.ON -> ImageCapture.FLASH_MODE_ON
+                        FlashMode.OFF -> ImageCapture.FLASH_MODE_OFF
+                        FlashMode.AUTO -> ImageCapture.FLASH_MODE_AUTO
                         else -> ImageCapture.FLASH_MODE_AUTO
                     }
                 )
-                .apply {
-                    // Set ScreenFlash before building if needed
-                    if (screenFlash != null) {
-                        setScreenFlash(screenFlash)
-                    }
-                }
                 .build()
 //            val recorder = Recorder.Builder()
 //                .setQualitySelector(
@@ -436,23 +392,6 @@ class CameraView(
         val preview = Preview.Builder().build().also {
             it.surfaceProvider = createSurfaceProvider()
         }
-        // Create ScreenFlash first if needed
-        val screenFlash = if (currentFlashMode == "screen") {
-            object : ScreenFlash {
-                override fun apply(
-                    expirationTimeMillis: Long,
-                    screenFlashListener: ScreenFlashListener
-                ) {
-                    // Implement screen flash logic here
-                    // For now, just call onCompleted immediately
-                    screenFlashListener.onCompleted()
-                }
-
-                override fun clear() {
-                    // Clear screen flash effect
-                }
-            }
-        } else null
 
 //        val resolutionSelector: ResolutionSelector = ResolutionSelector.Builder()
 //            .setResolutionStrategy(
@@ -473,19 +412,12 @@ class CameraView(
             .setTargetResolution(previewSize)
             .setFlashMode(
                 when (currentFlashMode) {
-                    "on" -> ImageCapture.FLASH_MODE_ON
-                    "off" -> ImageCapture.FLASH_MODE_OFF
-                    "auto" -> ImageCapture.FLASH_MODE_AUTO
-                    "screen" -> ImageCapture.FLASH_MODE_SCREEN
+                    FlashMode.ON -> ImageCapture.FLASH_MODE_ON
+                    FlashMode.OFF -> ImageCapture.FLASH_MODE_OFF
+                    FlashMode.AUTO -> ImageCapture.FLASH_MODE_AUTO
                     else -> ImageCapture.FLASH_MODE_OFF
                 }
             )
-            .apply {
-                // Set ScreenFlash before building if needed
-                if (screenFlash != null) {
-                    setScreenFlash(screenFlash)
-                }
-            }
             .build()
         if (recording == null) {
             val recorder = Recorder.Builder()
@@ -515,7 +447,7 @@ class CameraView(
                 imageAnalysis
             )
 
-            if (currentFlashMode == "torch") {
+            if (currentFlashMode == FlashMode.TORCH) {
                 camera?.cameraControl?.enableTorch(true)
             } else {
                 camera?.cameraControl?.enableTorch(false)
@@ -523,6 +455,9 @@ class CameraView(
 
             if (recording != null) {
                 recording!!.resume()
+            }
+            if (volumeButtonCaptureEnabled) {
+                enableVolumeButtonCapture()
             }
         } catch (exc: Exception) {
             Log.e("CameraXApp", "Use case binding failed", exc)
@@ -535,23 +470,6 @@ class CameraView(
         val preview = Preview.Builder().build().also {
             it.surfaceProvider = createSurfaceProvider()
         }
-        // Create ScreenFlash first if needed
-        val screenFlash = if (currentFlashMode == "screen") {
-            object : ScreenFlash {
-                override fun apply(
-                    expirationTimeMillis: Long,
-                    screenFlashListener: ScreenFlashListener
-                ) {
-                    // Implement screen flash logic here
-                    // For now, just call onCompleted immediately
-                    screenFlashListener.onCompleted()
-                }
-
-                override fun clear() {
-                    // Clear screen flash effect
-                }
-            }
-        } else null
 
 //        val resolutionSelector: ResolutionSelector = ResolutionSelector.Builder()
 //            .setResolutionStrategy(
@@ -590,7 +508,7 @@ class CameraView(
 //                imageAnalysis
             )
 
-            if (currentFlashMode == "torch") {
+            if (currentFlashMode == FlashMode.TORCH) {
                 camera?.cameraControl?.enableTorch(true)
             } else {
                 camera?.cameraControl?.enableTorch(false)
@@ -644,17 +562,20 @@ class CameraView(
 
     private var file: File? = null
 
-    fun setQualityVideo(qualityStr: String = "HIGHEST", callback: (Boolean) -> Unit) {
+    fun setQualityVideo(
+        qualityStr: ResolutionQuality = ResolutionQuality.HIGHEST,
+        callback: (Boolean) -> Unit
+    ) {
         isRecordingVideo = true
         lastResolutionPreset = currentResolutionPreset
         lastQuality = quality
         // Map qualityStr to Quality
-        quality = when (qualityStr.uppercase()) {
-            "SD" -> Quality.SD
-            "HD" -> Quality.HD
-            "FHD" -> Quality.FHD
-            "UHD" -> Quality.UHD
-            "LOWEST" -> Quality.LOWEST
+        quality = when (qualityStr) {
+            ResolutionQuality.SD -> Quality.SD
+            ResolutionQuality.HD -> Quality.HD
+            ResolutionQuality.FHD -> Quality.FHD
+            ResolutionQuality.UHD -> Quality.UHD
+            ResolutionQuality.LOWEST -> Quality.LOWEST
             else -> Quality.HIGHEST
         }
         dispose()
@@ -664,8 +585,11 @@ class CameraView(
     }
 
     @ExperimentalPersistentRecording
-    fun startRecording(qualityStr: String = "HIGHEST", callback: (Boolean) -> Unit) {
-        val videoCapture = videoCapture ?: return callback(false)
+    fun startRecording(callback: (Boolean) -> Unit) {
+        if (videoCapture == null) {
+            callback(false)
+            return
+        }
         val videoFile = File(
             context.getExternalFilesDir(Environment.DIRECTORY_MOVIES),
             SimpleDateFormat(FILENAME_FORMAT, Locale.US)
@@ -684,11 +608,11 @@ class CameraView(
             .build()
         this.videoCapture = withOutput(recorder)
 
-        if (currentFlashMode == "on") {
+        if (currentFlashMode == FlashMode.ON) {
             camera?.cameraControl?.enableTorch(true)
         }
 
-        if (currentFlashMode == "auto") {
+        if (currentFlashMode == FlashMode.AUTO) {
             imageAnalysis?.setAnalyzer(ContextCompat.getMainExecutor(context)) { imageProxy ->
                 val brightness = analyzeBrightness(imageProxy)
                 val shouldFlash = shouldEnableFlash(brightness)
@@ -762,13 +686,20 @@ class CameraView(
         callback(true)
     }
 
+    @Deprecated("use setFlashMode(FlashMode)")
     fun setFlashMode(mode: String, callback: (Boolean) -> Unit) {
+        currentFlashMode = FlashMode.OFF
+        rebindCamera()
+        callback(true)
+    }
+
+    fun setFlashMode(mode: FlashMode, callback: (Boolean) -> Unit) {
         currentFlashMode = mode
         rebindCamera()
         callback(true)
     }
 
-    fun getFlashMode(): String {
+    fun getFlashMode(): FlashMode {
         return currentFlashMode
     }
 
@@ -818,7 +749,7 @@ class CameraView(
         return isImageStreamActive
     }
 
-    fun setResolutionPreset(preset: ResolutionPreset) {
+    private fun setResolutionPreset(preset: ResolutionPreset) {
         Log.d(
             TAG,
             "================ Setting resolution preset to ${preset.name} (${preset.width}x${preset.height})"
@@ -1007,7 +938,7 @@ class CameraView(
         return Size(currentResolutionPreset.width, currentResolutionPreset.height)
     }
 
-    fun debugResolution() {
+    private fun debugResolution() {
         Log.d(
             TAG,
             "================ Current resolution preset: ${currentResolutionPreset.name} (${currentResolutionPreset.width}x${currentResolutionPreset.height})"
@@ -1022,7 +953,7 @@ class CameraView(
         }
     }
 
-    fun debugResolutionMatching(targetWidth: Int, targetHeight: Int) {
+    private fun debugResolutionMatching(targetWidth: Int, targetHeight: Int) {
         Log.d(TAG, "================ === Resolution Matching Debug ===")
         Log.d(TAG, "================ Target resolution: ${targetWidth}x${targetHeight}")
         Log.d(
@@ -1065,34 +996,44 @@ class CameraView(
         }
     }
 
-    fun enableVolumeButtonCapture(eventSink: io.flutter.plugin.common.EventChannel.EventSink?) {
-        Log.d(TAG, "================ Volume button capture enabled with event stream $eventSink")
-        volumeButtonCaptureEnabled = true
-        volumeButtonCaptureStream = eventSink
-        // Initialize AudioManager for volume control
-        audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        // Initialize Vibrator for haptic feedback
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            vibrator = context.getSystemService(Vibrator::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+    fun enableVolumeButtonCapture(
+        callback: (Result<MessageData>) -> Unit
+    ) {
+        try {
+            volumeButtonCaptureEnabled = true
+            callback(Result.success(MessageData(Code.SUCCESS)))
+        } catch (e: Exception) {
+            callback(Result.failure(e))
         }
-        this.isFocusable = true
-        this.isFocusableInTouchMode = true
-        this.requestFocus()
-        Log.d(TAG, "================ Volume button capture enabled with event stream")
+    }
+
+    private fun enableVolumeButtonCapture() {
+        try {
+            volumeButtonCaptureEnabled = true
+            // Initialize AudioManager for volume control
+            audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            // Initialize Vibrator for haptic feedback
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                vibrator = context.getSystemService(Vibrator::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+            }
+            this.isFocusable = true
+            this.isFocusableInTouchMode = true
+            this.requestFocus()
+        } catch (e: Exception) {
+            Log.d(TAG, "enableVolumeButtonCapture: $e")
+        }
     }
 
     fun disableVolumeButtonCapture() {
         volumeButtonCaptureEnabled = false
-        volumeButtonCaptureStream = null
         audioManager = null
         vibrator = null
         this.isFocusable = false
         this.isFocusableInTouchMode = false
         this.clearFocus()
-        Log.d(TAG, "================ Volume button capture disabled")
     }
 
     fun isVolumeButtonCaptureEnabled(): Boolean {
@@ -1183,8 +1124,6 @@ class CameraView(
     }
 
     fun release() {
-        // Release camera resources
-        CameraControllerPlugin().unregisterCameraView(viewId)
         dispose()
     }
 

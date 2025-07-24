@@ -19,7 +19,8 @@ class MyApp extends StatefulWidget {
 }
 
 class _MyAppState extends State<MyApp> {
-  CameraController? _cameraController;
+  CameraController? _cameraController2;
+  StreamSubscription<String>? _volumeButtonCaptureSubscription;
   bool _isRecording = false;
   FlashMode _flashMode = FlashMode.off;
   bool _volumeButtonCaptureEnabled = false;
@@ -39,7 +40,7 @@ class _MyAppState extends State<MyApp> {
 
   VideoPlayerController? _videoController;
 
-  VideoQuality _videoQuality = VideoQuality.highest;
+  ResolutionQuality _videoQuality = ResolutionQuality.highest;
 
   @override
   void initState() {
@@ -49,7 +50,8 @@ class _MyAppState extends State<MyApp> {
   @override
   void dispose() {
     _videoController?.dispose();
-    _cameraController?.dispose();
+    _cameraController2?.dispose();
+    _volumeButtonCaptureSubscription?.cancel();
     super.dispose();
   }
 
@@ -103,8 +105,7 @@ class _MyAppState extends State<MyApp> {
                 aspectRatio: _selectedResolution?.aspectRatio ?? 1,
                 child: HdCameraWidget(
                   creationParams: {'cameraId': '0', 'resolution': 'high'},
-                  onPlatformViewCreated: _onCameraViewCreated,
-                  onControllerCreated: _onControllerCreated,
+                  onControllerCreated2: _onControllerCreated,
                 ),
               ),
             ),
@@ -139,7 +140,6 @@ class _MyAppState extends State<MyApp> {
                         FlashMode.on => Icons.flash_on,
                         FlashMode.torch => Icons.flutter_dash_outlined,
                         FlashMode.auto => Icons.flash_auto,
-                        FlashMode.screen => Icons.flashlight_on,
                       };
                       return IconButton(
                         onPressed: _toggleFlash,
@@ -151,9 +151,9 @@ class _MyAppState extends State<MyApp> {
                   IconButton(
                     onPressed: () {
                       if (_isCameraPaused) {
-                        _cameraController?.resumeCamera();
+                        _cameraController2?.resumeCamera();
                       } else {
-                        _cameraController?.pauseCamera();
+                        _cameraController2?.pauseCamera();
                       }
                       setState(() {
                         _isCameraPaused = !_isCameraPaused;
@@ -185,7 +185,10 @@ class _MyAppState extends State<MyApp> {
                         setState(() {
                           _selectedResolution = value;
                         });
-                        _cameraController?.setTargetResolution(value);
+                        _cameraController2?.setTargetResolution(
+                          value.width.toInt(),
+                          value.height.toInt(),
+                        );
                       },
                       itemBuilder:
                           (context) => [
@@ -212,7 +215,7 @@ class _MyAppState extends State<MyApp> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  PopupMenuButton<VideoQuality>(
+                  PopupMenuButton<ResolutionQuality>(
                     initialValue: _videoQuality,
                     onSelected: (value) {
                       log('========== Selected: $value');
@@ -222,7 +225,7 @@ class _MyAppState extends State<MyApp> {
                     },
                     itemBuilder:
                         (context) => [
-                          for (var quality in VideoQuality.values)
+                          for (var quality in ResolutionQuality.values)
                             PopupMenuItem(
                               value: quality,
                               child: Text(quality.name),
@@ -240,7 +243,7 @@ class _MyAppState extends State<MyApp> {
                       });
                       _zoomTimer?.cancel();
                       _zoomTimer = Timer(const Duration(milliseconds: 600), () {
-                        _cameraController?.setZoom(_zoom);
+                        _cameraController2?.setZoom(_zoom);
                       });
                     },
                   ),
@@ -255,56 +258,57 @@ class _MyAppState extends State<MyApp> {
 
   Timer? _zoomTimer;
 
-  void _onCameraViewCreated(int id) {
-    log('========== Camera view created with id: $id');
-  }
-
   void _onControllerCreated(CameraController controller) async {
-    _cameraController = controller;
-
-    await controller.init();
-
-    // Enable volume button capture by default
-    final volumeCaptureStream = await controller.enableVolumeButtonCapture();
-    volumeCaptureStream.listen((imagePath) {
-      log('========== Photo captured via volume button: $imagePath');
-      setState(() {
-        _imagePath = imagePath;
-      });
-    });
-
-    _maxZoom = await _cameraController!.getMaxZoom();
-
-    setState(() {
-      _volumeButtonCaptureEnabled = true;
-    });
-
-    log('========== Camera controller created');
-    try {
-      maxResolution = await controller.getMaxResolution();
-      setState(() {});
-    } catch (e) {
-      log('========== Failed to get max resolution: $e');
-    }
-    log('========== Max resolution: $maxResolution');
-  }
-
-  void _toggleVolumeButtonCapture() async {
-    if (_cameraController != null) {
-      if (_volumeButtonCaptureEnabled) {
-        await _cameraController!.disableVolumeButtonCapture();
-        setState(() {
-          _volumeButtonCaptureEnabled = false;
-        });
-      } else {
-        final volumeCaptureStream =
-            await _cameraController!.enableVolumeButtonCapture();
-        volumeCaptureStream.listen((imagePath) {
+    _cameraController2 = controller;
+    await controller.initialize();
+    _volumeButtonCaptureSubscription = controller.volumeButtonCaptureEvent
+        .listen((imagePath) {
           log('========== Photo captured via volume button: $imagePath');
+          if (!mounted) return;
           setState(() {
             _imagePath = imagePath;
           });
         });
+    await controller.enableVolumeButtonCapture();
+    final maxZoom = await controller.getMaxZoom();
+    log('========== Max zoom: $maxZoom');
+    _maxZoom = (maxZoom.data as double?) ?? 1;
+    setState(() {
+      _volumeButtonCaptureEnabled = true;
+    });
+    log('========== Camera controller 2 created');
+    log('========== Camera controller 2 state: ${controller.state}');
+    log(
+      '========== Camera controller 2 volume button capture enabled: ${controller.state.isVolumeButtonCaptureEnabled}',
+    );
+    try {
+      maxResolution =
+          ((await controller.getMaxResolution()).data as ResolutionPresetModel?)
+              ?.size;
+      setState(() {});
+    } catch (e) {
+      log('========== Failed to get max resolution: $e');
+    }
+  }
+
+  void _toggleVolumeButtonCapture() async {
+    if (_cameraController2 != null) {
+      if (_volumeButtonCaptureEnabled) {
+        await _cameraController2!.disableVolumeButtonCapture();
+        setState(() {
+          _volumeButtonCaptureEnabled = false;
+        });
+      } else {
+        _volumeButtonCaptureSubscription?.cancel();
+        await _cameraController2!.enableVolumeButtonCapture();
+        _volumeButtonCaptureSubscription = _cameraController2!
+            .volumeButtonCaptureEvent
+            .listen((imagePath) {
+              log('========== Photo captured via volume button: $imagePath');
+              setState(() {
+                _imagePath = imagePath;
+              });
+            });
         setState(() {
           _volumeButtonCaptureEnabled = true;
         });
@@ -313,13 +317,16 @@ class _MyAppState extends State<MyApp> {
   }
 
   void _capturePhoto() async {
-    if (_cameraController != null) {
+    if (_cameraController2 != null) {
       try {
-        final imagePath = await _cameraController!.capturePhoto();
-        log('========== Photo captured: $imagePath');
-        setState(() {
-          _imagePath = imagePath;
-        });
+        final result = await _cameraController2!.capturePhoto();
+        if (result.data != null) {
+          setState(() {
+            _imagePath = result.data as String;
+          });
+        } else {
+          log('========== Failed to capture photo: ${result.detail}');
+        }
       } catch (e) {
         log('========== Failed to capture photo: $e');
       }
@@ -327,21 +334,30 @@ class _MyAppState extends State<MyApp> {
   }
 
   void _toggleRecording() async {
-    if (_cameraController != null) {
+    if (_cameraController2 != null) {
       try {
         if (_isRecording) {
-          final videoPath = await _cameraController!.stopRecording();
-          _videoController = VideoPlayerController.file(File(videoPath))
-            ..initialize();
+          final videoPath = await _cameraController2!.stopRecording();
+          if (videoPath.data != null) {
+            _videoController = VideoPlayerController.file(
+              File(videoPath.data as String),
+            )..initialize();
+          } else {
+            log('========== Failed to stop recording: ${videoPath.detail}');
+          }
           setState(() {
             _isRecording = false;
           });
           log('========== Recording stopped: $videoPath');
           setState(() {
-            _videoPath = videoPath;
+            _videoPath = videoPath.data as String;
           });
         } else {
-          await _cameraController!.startRecording(quality: _videoQuality);
+          // TODO(hodoan): fix this
+          if (Platform.isAndroid) {
+            await _cameraController2!.setVideoQuality(_videoQuality);
+          }
+          await _cameraController2!.startRecording();
           setState(() {
             _isRecording = true;
           });
@@ -354,12 +370,16 @@ class _MyAppState extends State<MyApp> {
   }
 
   void _switchCamera() async {
-    if (_cameraController != null) {
+    if (_cameraController2 != null) {
       try {
-        await _cameraController!.switchCamera();
+        await _cameraController2!.switchCamera();
         log('========== Camera switched');
-        maxResolution = await _cameraController!.getMaxResolution();
-        _maxZoom = await _cameraController!.getMaxZoom();
+        maxResolution =
+            ((await _cameraController2!.getMaxResolution()).data
+                    as ResolutionPresetModel?)
+                ?.size;
+        _maxZoom =
+            (await _cameraController2!.getMaxZoom()).data as double? ?? 1;
         setState(() {});
       } catch (e) {
         log('========== Failed to switch camera: $e');
@@ -368,17 +388,16 @@ class _MyAppState extends State<MyApp> {
   }
 
   void _toggleFlash() async {
-    if (_cameraController != null) {
+    if (_cameraController2 != null) {
       try {
         final newFlashMode = switch (_flashMode) {
           FlashMode.off => FlashMode.on,
           FlashMode.on => FlashMode.torch,
           FlashMode.torch => FlashMode.auto,
-          FlashMode.auto => FlashMode.screen,
-          FlashMode.screen => FlashMode.off,
+          FlashMode.auto => FlashMode.off,
         };
         _flashMode = newFlashMode;
-        await _cameraController!.setFlashMode(_flashMode);
+        await _cameraController2!.setFlashMode(_flashMode);
         setState(() {});
         log('========== Flash mode changed to: ${_flashMode.name}');
       } catch (e) {

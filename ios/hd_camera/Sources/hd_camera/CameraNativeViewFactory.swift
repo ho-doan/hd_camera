@@ -1,6 +1,7 @@
 import Flutter
 import UIKit
 import AVFoundation
+import MediaPlayer
 
 class CameraNativeViewFactory: NSObject, FlutterPlatformViewFactory {
     private var messenger: FlutterBinaryMessenger
@@ -37,12 +38,12 @@ class CameraNativeView: NSObject, FlutterPlatformView {
         
         // Initialize camera view with parameters if provided
         if let params = args {
-            if let presetStr = params["resolutionPreset"] as? String, let preset = ResolutionPreset(rawValue: presetStr.uppercased()) {
-                cameraView.setResolutionPreset(preset)
-            }
-            if let flashMode = params["flashMode"] as? String {
-                cameraView.setFlashMode(mode: flashMode) { _ in }
-            }
+//            if let presetStr = params["resolutionPreset"] as? String, let preset = ResolutionPreset(rawValue: presetStr.uppercased()) {
+//                cameraView.setResolutionPreset(preset)
+//            }
+//            if let flashMode = params["flashMode"] as? FlashMode {
+//                cameraView.setFlashMode(mode: flashMode) { _ in }
+//            }
         }
     }
     
@@ -61,10 +62,27 @@ class CameraView: UIView {
     private var _isRecording = false
     private var currentZoom: CGFloat = 1.0
     private var maxZoom: CGFloat = 1.0
-    private var currentFlashMode: String = "auto"
+    private var currentFlashMode: FlashMode = .off
     private var viewId: Int = 0
     private var controllerPlugin: CameraControllerPlugin?
     private var videoQuality: String = "FHD"
+    
+    // MARK: for volumn capture
+    private var audioSession = AVAudioSession.sharedInstance()
+    private var volumeObserver: NSKeyValueObservation?
+    private let initialVolume: Float = 0.5
+    private var volumeView: MPVolumeView!
+    var volumeButtonCaptureEnabled: Bool = false
+    
+    private var controllerImpl: CameraControllerImpl?
+    
+    // MARK: for capture
+    private var photoCaptureDelegate: PhotoCaptureDelegate? = nil
+    
+    // MARK: for record
+    private var videoRecordingDelegate: VideoRecordingDelegate? = nil
+    
+    private var completion: ((String?) -> Void)? = nil
     
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -80,6 +98,7 @@ class CameraView: UIView {
         viewId = id
         controllerPlugin = controller
         controller.registerCameraView(viewId: id, cameraView: self, messenger: messenger)
+        controllerImpl = CameraControllerImpl(message: messenger, viewId: id, cameraView: self)
     }
     
     private func setupCamera() {
@@ -94,6 +113,7 @@ class CameraView: UIView {
     }
     
     private func initializeCamera() {
+        setupVolumeView()
         captureSession = AVCaptureSession()
         
         guard let session = captureSession,
@@ -114,6 +134,7 @@ class CameraView: UIView {
             photoOutput = AVCapturePhotoOutput()
             if let photoOutput = photoOutput, session.canAddOutput(photoOutput) {
                 session.addOutput(photoOutput)
+                print("setup photoOutput ok")
             }
             
             // Setup video output
@@ -138,6 +159,48 @@ class CameraView: UIView {
             
         } catch {
             print("Error setting up camera: \(error)")
+        }
+    }
+    
+    func setVolume() {
+        volumeView.frame = CGRect(x: -1000, y: -1000, width: 1, height: 1)
+        volumeView.showsRouteButton = false
+        UIApplication.shared.keyWindow?.insertSubview(volumeView, at: 0)
+        
+        guard let slider = volumeView.subviews.first(where: { $0 is UISlider }) as? UISlider else {
+            return
+        }
+        
+        slider.value = initialVolume
+    }
+    
+    private func setupVolumeView() {
+        volumeView = MPVolumeView(frame: .zero)
+        volumeView.isHidden = true
+        UIApplication.shared.windows.first?.addSubview(volumeView)
+        
+        do {
+            try audioSession.setActive(true)
+        } catch {
+            print("Error activating audio session: \(error)")
+        }
+        
+        setVolume()
+        
+        volumeObserver = audioSession.observe(\.outputVolume, options: [.new]) { [weak self] session, change in
+            guard let newVolume: Float = change.newValue as? Float else { return }
+            if abs(newVolume - (self?.initialVolume ?? 0.0)) < 0.001 {
+                return
+            }
+            if self?.volumeButtonCaptureEnabled ?? false {
+                self?.capturePhoto {
+                    path in
+                    if path != nil {
+                        self?.controllerImpl?.buttonEvent.success(path: path!)
+                    }
+                }
+                self?.setVolume()
+            }
         }
     }
     
@@ -173,41 +236,49 @@ class CameraView: UIView {
             return
         }
         
-        let settings = AVCapturePhotoSettings()
-        settings.flashMode = flashModeFromString(currentFlashMode)
+        let settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
+        if photoOutput.availablePhotoCodecTypes.contains(.jpeg) {
+            print("avaliable")
+        }
+        settings.flashMode = flashModeFromEnumX(currentFlashMode)
         
-        photoOutput.capturePhoto(with: settings, delegate: PhotoCaptureDelegate(completion: completion))
+        self.completion = completion
+        self.photoCaptureDelegate = PhotoCaptureDelegate { [weak self] path in
+            self?.completion?(path)
+            self?.completion = nil
+            self?.photoCaptureDelegate = nil
+        }
+        photoOutput.capturePhoto(with: settings, delegate: self.photoCaptureDelegate!)
     }
     
-//    func startRecording(quality: String? = nil, completion: @escaping (Bool) -> Void) {
-//        let preset = ResolutionPreset(rawValue: (quality ?? videoQuality).uppercased()) ?? .high
-//        setResolutionPreset(preset)
-//        guard let videoCapture = videoOutput else { return completion(false) }
-//        // Tạo file output
-//        let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-//        let formatter = DateFormatter()
-//        formatter.dateFormat = "yyyy-MM-dd-HH-mm-ss-SSS"
-//        let timestamp = formatter.string(from: Date())
-//        let videoURL = documentsPath.appendingPathComponent("VID_\(timestamp).mp4")
-//        // Delegate lưu completion
-//        videoCapture.startRecording(to: videoURL, recordingDelegate: VideoRecordingDelegate { success in
-//            self._isRecording = success
-//            completion(success)
-//        })
-//        self._isRecording = true
-//    }
+    func startRecording(completion: @escaping (Bool) -> Void) {
+        guard let videoCapture = videoOutput else { return completion(false) }
+        // Tạo file output
+        let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd-HH-mm-ss-SSS"
+        let timestamp = formatter.string(from: Date())
+        let videoURL = documentsPath.appendingPathComponent("VID_\(timestamp).mp4")
+        
+        self.videoRecordingDelegate =  VideoRecordingDelegate {[weak self] path in
+            self?.completion?(path)
+            self?.completion = nil
+            self?.videoRecordingDelegate = nil
+        }
+        videoCapture.startRecording(to: videoURL, recordingDelegate: self.videoRecordingDelegate!)
+        self._isRecording = true
+        completion(true)
+    }
     
-//    func stopRecording(completion: @escaping (String?) -> Void) {
-//        guard let videoOutput = videoOutput, _isRecording else {
-//            completion(nil)
-//            return
-//        }
-//        videoOutput.stopRecording()
-//        _isRecording = false
-//        // Trả về đường dẫn file cuối cùng (có thể lưu lại khi startRecording)
-//        // Ở đây chỉ trả về nil, bạn có thể lưu lại videoURL khi startRecording nếu cần
-//        completion(nil)
-//    }
+    func stopRecording(completion: @escaping (String?) -> Void) {
+        guard let videoOutput = videoOutput, _isRecording else {
+            completion(nil)
+            return
+        }
+        self.completion = completion
+        videoOutput.stopRecording()
+        _isRecording = false
+    }
     
     func switchCamera(completion: @escaping (Bool) -> Void) {
         guard let session = captureSession else {
@@ -247,12 +318,26 @@ class CameraView: UIView {
         }
     }
     
-    func setFlashMode(mode: String, completion: @escaping (Bool) -> Void) {
+    func setFlashMode(mode: FlashMode, completion: @escaping (Bool) -> Void) {
         currentFlashMode = mode
+        do {
+            if mode == .torch {
+                try currentCamera?.lockForConfiguration()
+                currentCamera?.torchMode = .on
+                try currentCamera?.setTorchModeOn(level: 1.0)
+                currentCamera?.unlockForConfiguration()
+            } else if currentCamera?.torchMode != .off {
+                try currentCamera?.lockForConfiguration()
+                currentCamera?.torchMode = .off
+                currentCamera?.unlockForConfiguration()
+            }
+        } catch {
+            print("err flash \(error)")
+        }
         completion(true)
     }
     
-    func getFlashMode() -> String {
+    func getFlashMode() -> FlashMode {
         return currentFlashMode
     }
     
@@ -290,6 +375,29 @@ class CameraView: UIView {
         return _isRecording
     }
     
+    func getMaxResolution() -> CMVideoDimensions? {
+        var maxResolution: CMVideoDimensions?
+        
+        guard let device = currentCamera else {
+            return nil
+        }
+        
+        for format in device.formats {
+            let description = format.formatDescription
+            let dimensions = CMVideoFormatDescriptionGetDimensions(description)
+            
+            if let currentMax = maxResolution {
+                if dimensions.width * dimensions.height > currentMax.width * currentMax.height {
+                    maxResolution = dimensions
+                }
+            } else {
+                maxResolution = dimensions
+            }
+        }
+        
+        return maxResolution
+    }
+    
     func release() {
         controllerPlugin?.unregisterCameraView(viewId: viewId)
         captureSession?.stopRunning()
@@ -301,13 +409,13 @@ class CameraView: UIView {
         currentCamera = nil
     }
     
-    private func flashModeFromString(_ mode: String) -> AVCaptureDevice.FlashMode {
+    private func flashModeFromEnumX(_ mode: FlashMode) -> AVCaptureDevice.FlashMode {
         switch mode {
-        case "off":
+        case .off:
             return .off
-        case "on":
+        case .on:
             return .on
-        case "auto":
+        case .auto:
             return .auto
         default:
             return .off
@@ -350,65 +458,42 @@ class PhotoCaptureDelegate: NSObject, AVCapturePhotoCaptureDelegate {
     
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
         if let error = error {
-            print("didFinishProcessingPhoto e")
             completion(nil)
             return
         }
         
         guard let imageData = photo.fileDataRepresentation() else {
-            print("didFinishProcessingPhoto d")
             completion(nil)
             return
         }
         
-        let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let timestamp = DateFormatter().string(from: Date())
+        let documentsPath = FileManager.default.temporaryDirectory
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyyMMdd_HHmmss"
+        let timestamp = formatter.string(from: Date())
         let imageURL = documentsPath.appendingPathComponent("IMG_\(timestamp).jpg")
         
         do {
             try imageData.write(to: imageURL)
-            print("didFinishProcessingPhoto i")
             completion(imageURL.path)
         } catch {
-            print("didFinishProcessingPhoto c")
             completion(nil)
-        }
-    }
-    
-    func photoOutput(_ output: AVCapturePhotoOutput, willBeginCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings) {
-        print("willBeginCaptureFor")
-    }
-    
-    func photoOutput(_ output: AVCapturePhotoOutput, willCapturePhotoFor resolvedSettings: AVCaptureResolvedPhotoSettings) {
-        print("willBeginCaptureFor")
-    }
-    
-    func photoOutput(_ output: AVCapturePhotoOutput, didCapturePhotoFor resolvedSettings: AVCaptureResolvedPhotoSettings) {
-        print("didCapturePhotoFor")
-    }
-    
-    func photoOutput(_ output: AVCapturePhotoOutput, didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings, error: (any Error)?) {
-        print("didFinishCaptureFor")
-        if let error = error {
-            print("didFinishCaptureFor e")
-            completion(nil)
-            return
         }
     }
 }
 
 class VideoRecordingDelegate: NSObject, AVCaptureFileOutputRecordingDelegate {
-    private let completion: (Bool) -> Void
+    private var completion: ((String?) -> Void)? = nil
     
-    init(completion: @escaping (Bool) -> Void) {
+    init(completion: @escaping (String?) -> Void) {
         self.completion = completion
     }
     
     func fileOutput(_ output: AVCaptureFileOutput, didFinishRecordingTo outputFileURL: URL, from connections: [AVCaptureConnection], error: Error?) {
         if error != nil {
-            completion(false)
+            completion?(nil)
         } else {
-            completion(true)
+            completion?(outputFileURL.path)
         }
     }
 }
@@ -486,44 +571,16 @@ extension CameraView {
 }
 
 extension CameraView {
-    func startRecording(quality: String? = nil, completion: @escaping (Bool) -> Void) {
-        let preset = ResolutionPreset(rawValue: (quality ?? videoQuality).uppercased()) ?? .high
-        setResolutionPreset(preset)
-        guard let videoCapture = videoOutput else { return completion(false) }
-        // Tạo file output
-        let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd-HH-mm-ss-SSS"
-        let timestamp = formatter.string(from: Date())
-        let videoURL = documentsPath.appendingPathComponent("VID_\(timestamp).mp4")
-        // Delegate lưu completion
-        videoCapture.startRecording(to: videoURL, recordingDelegate: VideoRecordingDelegate { success in
-            self._isRecording = success
-            completion(success)
-        })
-        self._isRecording = true
-    }
-    
-    func stopRecording(completion: @escaping (String?) -> Void) {
-        guard let videoOutput = videoOutput, _isRecording else {
-            completion(nil)
-            return
-        }
-        videoOutput.stopRecording()
-        _isRecording = false
-        // Trả về đường dẫn file cuối cùng (có thể lưu lại khi startRecording)
-        // Ở đây chỉ trả về nil, bạn có thể lưu lại videoURL khi startRecording nếu cần
-        completion(nil)
-    }
-}
-
-extension CameraView {
     func pauseCamera(completion: @escaping (Bool) -> Void) {
-        captureSession?.stopRunning()
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            self?.captureSession?.stopRunning()
+        }
         completion(true)
     }
     func resumeCamera(completion: @escaping (Bool) -> Void) {
-        captureSession?.startRunning()
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            self?.captureSession?.startRunning()
+        }
         completion(true)
     }
     func isPaused() -> Bool {
@@ -556,15 +613,14 @@ extension CameraView {
         return false
     }
 
-    // Dummy cho volume button capture (iOS không cho override volume button)
-    func enableVolumeButtonCapture(eventSink: @escaping (String) -> Void) {
-        // Không khả dụng trên iOS
+    func enableVolumeButtonCapture() {
+        self.volumeButtonCaptureEnabled = true
     }
     func disableVolumeButtonCapture() {
-        // Không khả dụng trên iOS
+        self.volumeButtonCaptureEnabled = false
     }
     func isVolumeButtonCaptureEnabled() -> Bool {
-        return false
+        return volumeButtonCaptureEnabled
     }
 
     // Dummy cho auto-flash/brightness threshold (cần cài đặt thêm nếu muốn)

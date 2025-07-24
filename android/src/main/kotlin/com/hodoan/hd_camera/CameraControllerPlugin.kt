@@ -3,405 +3,406 @@ package com.hodoan.hd_camera
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.camera.video.ExperimentalPersistentRecording
-import io.flutter.plugin.common.EventChannel
-import io.flutter.plugin.common.MethodCall
-import io.flutter.plugin.common.MethodChannel
-import io.flutter.plugin.common.MethodChannel.MethodCallHandler
-import io.flutter.plugin.common.MethodChannel.Result
+import io.flutter.plugin.common.BinaryMessenger
 
-class CameraControllerPlugin : MethodCallHandler {
-    private val channel =
-        MethodChannel(FlutterEngineProvider.getBinaryMessenger(), "hd_camera_controller")
-    private val cameraViews = mutableMapOf<Int, CameraView>()
+class ButtonEvent : OnChangedStreamHandler() {
+    fun hasEvent() = eventSink != null
+    private var eventSink: PigeonEventSink<Any>? = null
+    override fun onListen(p0: Any?, sink: PigeonEventSink<Any>) {
+        Log.d(ButtonEvent::class.simpleName, "========== onListen: $sink")
+        eventSink = sink
+    }
 
+    override fun onCancel(p0: Any?) {
+        eventSink = null
+        super.onCancel(p0)
+    }
+
+    fun success(path: String) {
+        Log.d(ButtonEvent::class.simpleName, "success: ${eventSink != null}")
+        eventSink?.success(path)
+    }
+
+    fun error(err: String, message: String?) {
+        eventSink?.error("ERROR", err, message)
+    }
+}
+
+class CameraStateEvent : OnChangedStreamHandler() {
+    private var eventSink: PigeonEventSink<Any>? = null
+    override fun onListen(p0: Any?, sink: PigeonEventSink<Any>) {
+        eventSink = sink
+    }
+
+    override fun onCancel(p0: Any?) {
+        eventSink = null
+        super.onCancel(p0)
+    }
+
+    fun success(state: CameraState) {
+        eventSink?.success(state)
+    }
+
+    fun error(err: String, message: String?) {
+        eventSink?.error("ERROR", err, message)
+    }
+}
+
+class CameraControllerImpl(
+    private val binaryMessenger: BinaryMessenger,
+    private val viewId: Int,
+    private val view: CameraView
+) :
+    CameraControllerHostApi {
     init {
-        channel.setMethodCallHandler(this)
+        CameraControllerHostApi.setUp(binaryMessenger, this, "$viewId")
     }
 
-    fun registerCameraView(viewId: Int, cameraView: CameraView) {
-        cameraViews[viewId] = cameraView
+    var buttonEvent: ButtonEvent = ButtonEvent()
+    private var stateEvent: CameraStateEvent = CameraStateEvent()
+
+    companion object {
+        private val TAG = CameraControllerImpl::class.simpleName
     }
 
-    fun unregisterCameraView(viewId: Int) {
-        cameraViews.remove(viewId)
-    }
+    private var state: CameraState = CameraState(
+        isRecording = false,
+        isRecordingVideo = false,
+        isPaused = false,
+        isImageStreamActive = false,
+        isVolumeButtonCaptureEnabled = false,
+        maxZoom = 1.0,
+        viewId = viewId.toLong(),
+        brightnessThreshold = 0.3,
+        currentZoom = 1.0,
+        currentFlashMode = FlashMode.OFF
+    )
 
-    override fun onMethodCall(call: MethodCall, result: Result) {
-        val viewId = call.argument<Int>("viewId")
-        if (viewId == null) {
-            result.error("INVALID_ARGUMENT", "viewId is required", null)
-            return
-        }
+    override fun getCameraState(): CameraState = state
 
-        val cameraView = cameraViews[viewId]
-        if (cameraView == null) {
-            result.error("CAMERA_NOT_FOUND", "Camera view not found for id: $viewId", null)
-            return
-        }
-
-        when (call.method) {
-            "focus" -> handleFocus(call, result, cameraView)
-            "capturePhoto" -> handleCapturePhoto(call, result, cameraView)
-            "startRecording" -> handleStartRecording(call, result, cameraView)
-            "stopRecording" -> handleStopRecording(call, result, cameraView)
-            "switchCamera" -> handleSwitchCamera(call, result, cameraView)
-            "setFlashMode" -> handleSetFlashMode(call, result, cameraView)
-            "getFlashMode" -> handleGetFlashMode(call, result, cameraView)
-            "setZoom" -> handleSetZoom(call, result, cameraView)
-            "getZoom" -> handleGetZoom(call, result, cameraView)
-            "getMaxZoom" -> handleGetMaxZoom(call, result, cameraView)
-            "isRecording" -> handleIsRecording(call, result, cameraView)
-            "startImageStream" -> handleStartImageStream(call, result, cameraView)
-            "stopImageStream" -> handleStopImageStream(call, result, cameraView)
-            "isImageStreamActive" -> handleIsImageStreamActive(call, result, cameraView)
-            "setTargetResolution" -> handleSetTargetResolution(call, result, cameraView)
-            "pauseCamera" -> handlePauseCamera(call, result, cameraView)
-            "resumeCamera" -> handleResumeCamera(call, result, cameraView)
-            "isPaused" -> handleIsPaused(call, result, cameraView)
-            "getMaxResolution" -> handleGetMaxResolution(call, result, cameraView)
-            "getCurrentResolution" -> handleGetCurrentResolution(call, result, cameraView)
-            "getCurrentResolutionPreset" -> handleGetCurrentResolutionPreset(
-                call,
-                result,
-                cameraView
-            )
-
-            "getAvailableResolutions" -> handleGetAvailableResolutions(call, result, cameraView)
-            "setResolutionPreset" -> handleSetResolutionPreset(call, result, cameraView)
-            "debugResolution" -> handleDebugResolution(call, result, cameraView)
-            "debugResolutionMatching" -> handleDebugResolutionMatching(call, result, cameraView)
-            "enableVolumeButtonCapture" -> handleEnableVolumeButtonCapture(call, result, cameraView)
-            "disableVolumeButtonCapture" -> handleDisableVolumeButtonCapture(
-                call,
-                result,
-                cameraView
-            )
-
-            "isVolumeButtonCaptureEnabled" -> handleIsVolumeButtonCaptureEnabled(
-                call,
-                result,
-                cameraView
-            )
-
-            "setBrightnessThreshold" -> handleSetBrightnessThreshold(call, result, cameraView)
-            "dispose" -> handleDispose(call, result, cameraView)
-            "setVideoQuality" -> handleSetVideoQuality(call, result, cameraView)
-            else -> result.notImplemented()
+    override fun initialize(callback: (Result<MessageData>) -> Unit) {
+        try {
+            OnChangedStreamHandler.register(binaryMessenger, buttonEvent, "$viewId.volume")
+            OnChangedStreamHandler.register(binaryMessenger, stateEvent, "$viewId.camera")
+            view.initialize(callback)
+        } catch (e: Exception) {
+            callback(Result.failure(e))
         }
     }
 
-    private fun handleFocus(call: MethodCall, result: Result, cameraView: CameraView) {
-        val x = call.argument<Double>("x") ?: 0.5
-        val y = call.argument<Double>("y") ?: 0.5
-
-        cameraView.focus(x, y) { success ->
-            if (success) {
-                result.success(null)
-            } else {
-                result.error("FOCUS_FAILED", "Failed to focus camera", null)
-            }
-        }
+    override fun dispose(callback: (Result<MessageData>) -> Unit) {
+        view.release()
+        callback(Result.success(MessageData(Code.SUCCESS)))
     }
 
-    private fun handleCapturePhoto(call: MethodCall, result: Result, cameraView: CameraView) {
-        cameraView.capturePhoto { imagePath ->
-            if (imagePath != null) {
-                result.success(imagePath)
-            } else {
-                result.error("CAPTURE_FAILED", "Failed to capture photo", null)
-            }
+    override fun setVideoQuality(
+        videoQuality: ResolutionQuality,
+        callback: (Result<MessageData>) -> Unit
+    ) {
+        view.setQualityVideo(videoQuality) {
+            callback(Result.success(MessageData(Code.SUCCESS)))
         }
     }
 
     @OptIn(ExperimentalPersistentRecording::class)
-    private fun handleStartRecording(call: MethodCall, result: Result, cameraView: CameraView) {
-        val qualityStr = call.argument<String>("quality") ?: "HIGHEST"
-        cameraView.startRecording(qualityStr) { success ->
+    override fun startRecording(callback: (Result<MessageData>) -> Unit) {
+        view.startRecording { success ->
             if (success) {
-                result.success(null)
+                callback(Result.success(MessageData(Code.SUCCESS)))
             } else {
-                result.error("RECORDING_FAILED", "Failed to start recording", null)
+                callback(
+                    Result.success(
+                        MessageData(
+                            Code.ERROR,
+                            "RECORDING_FAILED",
+                            null, "Failed to start recording"
+                        )
+                    )
+                )
             }
         }
     }
 
-    private fun handleStopRecording(call: MethodCall, result: Result, cameraView: CameraView) {
-        cameraView.stopRecording { videoPath ->
+    override fun stopRecording(callback: (Result<MessageData>) -> Unit) {
+        view.stopRecording { videoPath ->
             if (videoPath != null) {
-                result.success(videoPath)
+                callback(Result.success(MessageData(Code.SUCCESS, data = videoPath)))
             } else {
-                result.error("STOP_RECORDING_FAILED", "Failed to stop recording", null)
+                callback(
+                    Result.success(
+                        MessageData(
+                            Code.ERROR,
+                            "STOP_RECORDING_FAILED",
+                            null, "Failed to stop recording"
+                        )
+                    )
+                )
             }
         }
     }
 
-    private fun handleSwitchCamera(call: MethodCall, result: Result, cameraView: CameraView) {
-        cameraView.switchCamera { success ->
+    override fun capturePhoto(callback: (Result<MessageData>) -> Unit) {
+        view.capturePhoto { imagePath ->
+            if (imagePath != null) {
+                callback(Result.success(MessageData(Code.SUCCESS, data = imagePath)))
+            } else {
+                callback(
+                    Result.success(
+                        MessageData(
+                            Code.ERROR,
+                            "CAPTURE_FAILED",
+                            null, "Failed to capture photo"
+                        )
+                    )
+                )
+            }
+        }
+    }
+
+    override fun focus(x: Double, y: Double, callback: (Result<MessageData>) -> Unit) {
+        view.focus(x, y) { success ->
             if (success) {
-                result.success(null)
+                callback(Result.success(MessageData(Code.SUCCESS)))
             } else {
-                result.error("SWITCH_CAMERA_FAILED", "Failed to switch camera", null)
+                callback(Result.success(MessageData(Code.ERROR)))
             }
         }
     }
 
-    private fun handleSetFlashMode(call: MethodCall, result: Result, cameraView: CameraView) {
-        val mode = call.argument<String>("mode") ?: "auto"
-        cameraView.setFlashMode(mode) { success ->
-            if (success) {
-                result.success(null)
-            } else {
-                result.error("SET_FLASH_FAILED", "Failed to set flash mode", null)
-            }
-        }
-    }
-
-    private fun handleGetFlashMode(call: MethodCall, result: Result, cameraView: CameraView) {
-        val mode = cameraView.getFlashMode()
-        result.success(mode)
-    }
-
-    private fun handleSetZoom(call: MethodCall, result: Result, cameraView: CameraView) {
-        val zoom = call.argument<Double>("zoom") ?: 1.0
-        cameraView.setZoom(zoom) { success ->
-            if (success) {
-                result.success(null)
-            } else {
-                result.error("SET_ZOOM_FAILED", "Failed to set zoom", null)
-            }
-        }
-    }
-
-    private fun handleGetZoom(call: MethodCall, result: Result, cameraView: CameraView) {
-        val zoom = cameraView.getZoom()
-        result.success(zoom)
-    }
-
-    private fun handleGetMaxZoom(call: MethodCall, result: Result, cameraView: CameraView) {
-        val maxZoom = cameraView.getMaxZoom()
-        result.success(maxZoom)
-    }
-
-    private fun handleIsRecording(call: MethodCall, result: Result, cameraView: CameraView) {
-        val recording = cameraView.isRecording()
-        result.success(recording)
-    }
-
-    private fun handleStartImageStream(call: MethodCall, result: Result, cameraView: CameraView) {
-        // Note: This is a simplified implementation
-        // In a real app, you'd need to pass the callback from Flutter
-        cameraView.startImageStream { imageProxy ->
-            // Process image here
-            imageProxy.close()
-        }
-        result.success(null)
-    }
-
-    private fun handleStopImageStream(call: MethodCall, result: Result, cameraView: CameraView) {
-        cameraView.stopImageStream()
-        result.success(null)
-    }
-
-    private fun handleIsImageStreamActive(
-        call: MethodCall,
-        result: Result,
-        cameraView: CameraView
+    override fun setFlashMode(
+        flashMode: FlashMode,
+        callback: (Result<MessageData>) -> Unit
     ) {
-        val active = cameraView.isImageStreamActive()
-        result.success(active)
+        view.setFlashMode(flashMode) { success ->
+            if (success) {
+                callback(Result.success(MessageData(Code.SUCCESS)))
+            } else {
+                callback(Result.success(MessageData(Code.ERROR)))
+            }
+        }
     }
 
-    private fun handleSetTargetResolution(
-        call: MethodCall,
-        result: Result,
-        cameraView: CameraView
+    override fun setResolutionPreset(
+        resolutionPreset: ResolutionPresetEnum,
+        callback: (Result<MessageData>) -> Unit
     ) {
-        val width = call.argument<Int>("width") ?: 1920
-        val height = call.argument<Int>("height") ?: 1080
-        cameraView.setTargetResolution(width, height)
-        result.success(null)
+        val res = ResolutionPreset.fromResolutionPresetEnum(resolutionPreset)
+        view.setTargetResolution(res.width, res.height)
+        callback(Result.success(MessageData(Code.SUCCESS)))
     }
 
-    private fun handleDispose(call: MethodCall, result: Result, cameraView: CameraView) {
-        cameraView.release()
-        result.success(null)
-    }
-
-    private fun handlePauseCamera(call: MethodCall, result: Result, cameraView: CameraView) {
-        cameraView.pauseCamera { success ->
+    override fun setResolutionQuality(
+        resolutionQuality: ResolutionQuality,
+        callback: (Result<MessageData>) -> Unit
+    ) {
+        view.setQualityVideo(resolutionQuality) { success ->
             if (success) {
-                result.success(null)
+                callback(Result.success(MessageData(Code.SUCCESS)))
             } else {
-                result.error("PAUSE_CAMERA_FAILED", "Failed to pause camera", null)
+                callback(Result.success(MessageData(Code.ERROR)))
             }
         }
     }
 
-    private fun handleResumeCamera(call: MethodCall, result: Result, cameraView: CameraView) {
-        cameraView.resumeCamera { success ->
+    override fun switchCamera(callback: (Result<MessageData>) -> Unit) {
+        view.switchCamera { success ->
             if (success) {
-                result.success(null)
+                callback(Result.success(MessageData(Code.SUCCESS)))
             } else {
-                result.error("RESUME_CAMERA_FAILED", "Failed to resume camera", null)
+                callback(
+                    Result.success(
+                        MessageData(
+                            Code.ERROR,
+                            "SWITCH_CAMERA_FAILED",
+                            null, "Failed to switch camera"
+                        )
+                    )
+                )
             }
         }
     }
 
-    private fun handleIsPaused(call: MethodCall, result: Result, cameraView: CameraView) {
-        val paused = cameraView.isPaused()
-        result.success(paused)
+    override fun setZoom(zoom: Double, callback: (Result<MessageData>) -> Unit) {
+        view.setZoom(zoom) { success ->
+            if (success) {
+                callback(Result.success(MessageData(Code.SUCCESS)))
+            } else {
+                callback(
+                    Result.success(
+                        MessageData(
+                            Code.ERROR,
+                            "SET_ZOOM_FAILED",
+                            null, "Failed to set zoom"
+                        )
+                    )
+                )
+            }
+        }
     }
 
-    private fun handleGetMaxResolution(call: MethodCall, result: Result, cameraView: CameraView) {
-        val maxResolution = cameraView.getMaxResolution()
+    override fun getZoom(callback: (Result<MessageData>) -> Unit) {
+        val zoom = view.getZoom()
+        callback(Result.success(MessageData(Code.SUCCESS, data = zoom)))
+    }
+
+    override fun getMaxZoom(callback: (Result<MessageData>) -> Unit) {
+        try {
+            callback(
+                Result.success(
+                    MessageData(
+                        Code.SUCCESS,
+                        data = view.getMaxZoom()
+                    )
+                )
+            )
+        } catch (e: Exception) {
+            callback(Result.failure(e))
+        }
+    }
+
+    override fun getFlashMode(callback: (Result<MessageData>) -> Unit) {
+        callback(Result.success(MessageData(Code.SUCCESS, data = view.getFlashMode())))
+    }
+
+    override fun getResolutionPreset(callback: (Result<MessageData>) -> Unit) {
+        Log.d(CameraControllerImpl::class.simpleName, "Not yet implemented")
+    }
+
+    override fun getResolutionQuality(callback: (Result<MessageData>) -> Unit) {
+        Log.d(CameraControllerImpl::class.simpleName, "Not yet implemented")
+    }
+
+    override fun pauseCamera(callback: (Result<MessageData>) -> Unit) {
+        view.pauseCamera { success ->
+            if (success) {
+                callback(Result.success(MessageData(Code.SUCCESS)))
+            } else {
+                callback(
+                    Result.success(
+                        MessageData(
+                            Code.ERROR,
+                            "PAUSE_CAMERA_FAILED",
+                            null,
+                            "Failed to pause camera",
+                        )
+                    )
+                )
+            }
+        }
+    }
+
+    override fun resumeCamera(callback: (Result<MessageData>) -> Unit) {
+        view.resumeCamera { success ->
+            if (success) {
+                callback(Result.success(MessageData(Code.SUCCESS)))
+            } else {
+                callback(
+                    Result.success(
+                        MessageData(
+                            Code.ERROR,
+                            "RESUME_CAMERA_FAILED",
+                            null,
+                            "Failed to resume camera",
+                        )
+                    )
+                )
+            }
+        }
+    }
+
+    override fun setTargetResolution(
+        width: Long,
+        height: Long,
+        callback: (Result<MessageData>) -> Unit
+    ) {
+        view.setTargetResolution(width.toInt(), height.toInt())
+        callback(Result.success(MessageData(Code.SUCCESS)))
+    }
+
+    override fun isPaused(callback: (Result<MessageData>) -> Unit) {
+        callback(Result.success(MessageData(Code.SUCCESS, data = view.isPaused())))
+    }
+
+    override fun getMaxResolution(callback: (Result<MessageData>) -> Unit) {
+        val maxResolution = view.getMaxResolution()
         if (maxResolution != null) {
-            result.success(
-                mapOf(
-                    "width" to maxResolution.width,
-                    "height" to maxResolution.height
+            callback(
+                Result.success(
+                    MessageData(
+                        Code.SUCCESS,
+                        data = ResolutionPresetModel(
+                            maxResolution.width.toLong(),
+                            maxResolution.height.toLong()
+                        )
+                    )
                 )
             )
         } else {
-            result.error("GET_MAX_RESOLUTION_FAILED", "Failed to get max resolution", null)
-        }
-    }
-
-    private fun handleGetCurrentResolution(
-        call: MethodCall,
-        result: Result,
-        cameraView: CameraView
-    ) {
-        val currentResolution = cameraView.getCurrentResolution()
-        result.success(
-            mapOf(
-                "width" to currentResolution.width,
-                "height" to currentResolution.height
+            callback(
+                Result.success(
+                    MessageData(
+                        Code.ERROR,
+                        "GET_MAX_RESOLUTION_FAILED",
+                        null,
+                        null
+                    )
+                )
             )
-        )
-    }
-
-    private fun handleDebugResolution(call: MethodCall, result: Result, cameraView: CameraView) {
-        cameraView.debugResolution()
-        result.success(null)
-    }
-
-    private fun handleGetCurrentResolutionPreset(
-        call: MethodCall,
-        result: Result,
-        cameraView: CameraView
-    ) {
-        val preset = cameraView.getCurrentResolutionPreset()
-        result.success(preset.name)
-    }
-
-    private fun handleGetAvailableResolutions(
-        call: MethodCall,
-        result: Result,
-        cameraView: CameraView
-    ) {
-        val presets = cameraView.getAvailableResolutions()
-        result.success(presets.map { it.name })
-    }
-
-    private fun handleSetResolutionPreset(
-        call: MethodCall,
-        result: Result,
-        cameraView: CameraView
-    ) {
-        val presetName = call.argument<String>("preset") ?: "MEDIUM"
-        val preset = ResolutionPreset.fromString(presetName)
-        cameraView.setResolutionPreset(preset)
-        result.success(null)
-    }
-
-    private fun handleDebugResolutionMatching(
-        call: MethodCall,
-        result: Result,
-        cameraView: CameraView
-    ) {
-        val width = call.argument<Int>("width") ?: 1920
-        val height = call.argument<Int>("height") ?: 1080
-        cameraView.debugResolutionMatching(width, height)
-        result.success(null)
-    }
-
-    private fun handleEnableVolumeButtonCapture(
-        call: MethodCall,
-        result: Result,
-        cameraView: CameraView
-    ) {
-
-        // Create EventChannel for volume button capture events
-        val viewId = call.argument<Int>("viewId") ?: 0
-        val eventName = "_volume_capture_$viewId"
-        val eventChannel = EventChannel(
-            FlutterEngineProvider.getBinaryMessenger(),
-            eventName
-        )
-
-        Log.d(
-            CameraControllerPlugin::class.simpleName,
-            "====== handleEnableVolumeButtonCapture: $eventName"
-        )
-
-        eventChannel.setStreamHandler(object : EventChannel.StreamHandler {
-            override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
-                cameraView.enableVolumeButtonCapture(events)
-            }
-
-            override fun onCancel(arguments: Any?) {
-                cameraView.disableVolumeButtonCapture()
-            }
-        })
-
-        result.success(null)
-    }
-
-    private fun handleDisableVolumeButtonCapture(
-        call: MethodCall,
-        result: Result,
-        cameraView: CameraView
-    ) {
-        cameraView.disableVolumeButtonCapture()
-        result.success(null)
-    }
-
-    private fun handleIsVolumeButtonCaptureEnabled(
-        call: MethodCall,
-        result: Result,
-        cameraView: CameraView
-    ) {
-        val enabled = cameraView.isVolumeButtonCaptureEnabled()
-        result.success(enabled)
-    }
-
-    private fun handleSetBrightnessThreshold(
-        call: MethodCall,
-        result: Result,
-        cameraView: CameraView
-    ) {
-        val threshold = call.argument<Double>("threshold") ?: 0.3
-        cameraView.setBrightnessThreshold(threshold)
-        result.success(null)
-    }
-
-    private fun handleSetVideoQuality(call: MethodCall, result: Result, cameraView: CameraView) {
-        val qualityStr = call.argument<String>("quality") ?: "HIGHEST"
-        cameraView.setQualityVideo(qualityStr) {
-            result.success(null)
         }
+    }
+
+    override fun getAvailableResolutions(callback: (Result<MessageData>) -> Unit) {
+        Log.d(CameraControllerImpl::class.simpleName, "Not yet implemented")
+    }
+
+    override fun getAvailableResolutionQualities(callback: (Result<MessageData>) -> Unit) {
+        Log.d(CameraControllerImpl::class.simpleName, "Not yet implemented")
+    }
+
+    override fun getAvailableFlashModes(callback: (Result<MessageData>) -> Unit) {
+        Log.d(CameraControllerImpl::class.simpleName, "Not yet implemented")
+    }
+
+    override fun enableVolumeButtonCapture(callback: (Result<MessageData>) -> Unit) {
+        view.enableVolumeButtonCapture(callback)
+        callback(Result.success(MessageData(Code.SUCCESS)))
+    }
+
+    override fun disableVolumeButtonCapture(callback: (Result<MessageData>) -> Unit) {
+        view.disableVolumeButtonCapture()
+        callback(Result.success(MessageData(Code.SUCCESS)))
+    }
+
+    override fun debugResolutionMatching(
+        width: Long,
+        height: Long,
+        callback: (Result<MessageData>) -> Unit
+    ) {
+        Log.d(CameraControllerImpl::class.simpleName, "Not yet implemented")
+    }
+
+    override fun isVolumeButtonCaptureEnabled(callback: (Result<MessageData>) -> Unit) {
+        val result = view.isVolumeButtonCaptureEnabled()
+        callback(Result.success(MessageData(Code.SUCCESS, data = result)))
+    }
+
+    override fun setBrightnessThreshold(
+        brightnessThreshold: Double,
+        callback: (Result<MessageData>) -> Unit
+    ) {
+        view.setBrightnessThreshold(brightnessThreshold)
+        callback(Result.success(MessageData(Code.SUCCESS)))
+    }
+
+    override fun getBrightnessThreshold(callback: (Result<MessageData>) -> Unit) {
+        callback(Result.success(MessageData(Code.SUCCESS, data = view.brightnessThreshold)))
+    }
+
+    override fun startImageStream(callback: (Result<MessageData>) -> Unit) {
+        Log.d(CameraControllerImpl::class.simpleName, "Not yet implemented")
+    }
+
+    override fun stopImageStream(callback: (Result<MessageData>) -> Unit) {
+        Log.d(CameraControllerImpl::class.simpleName, "Not yet implemented")
     }
 }
-
-// Singleton to provide access to the Flutter engine's binary messenger
-object FlutterEngineProvider {
-    private var binaryMessenger: io.flutter.plugin.common.BinaryMessenger? = null
-
-    fun setBinaryMessenger(messenger: io.flutter.plugin.common.BinaryMessenger) {
-        binaryMessenger = messenger
-    }
-
-    fun getBinaryMessenger(): io.flutter.plugin.common.BinaryMessenger {
-        return binaryMessenger ?: throw IllegalStateException("BinaryMessenger not initialized")
-    }
-} 
