@@ -1022,3 +1022,336 @@ class CameraControllerHostApiSetup {
     }
   }
 }
+/// Generated protocol from Pigeon that represents a handler of messages from Flutter.
+protocol CameraController2HostApi {
+  func initialize(completion: @escaping (Result<Bool, Error>) -> Void)
+  func dispose(completion: @escaping (Result<Void, Error>) -> Void)
+  func setVideoQuality(completion: @escaping (Result<Void, Error>) -> Void)
+  func startRecording(completion: @escaping (Result<Void, Error>) -> Void)
+  func stopRecording(completion: @escaping (Result<String?, Error>) -> Void)
+  func capturePhoto(completion: @escaping (Result<String?, Error>) -> Void)
+  func focus(x: Double, y: Double, completion: @escaping (Result<Void, Error>) -> Void)
+  func setFlashMode(flashMode: FlashMode, completion: @escaping (Result<Void, Error>) -> Void)
+  /// 0.0...1.0
+  func setImageQuality(quailty: Double, completion: @escaping (Result<Void, Error>) -> Void)
+  func setResolutionQuality(resolutionQuality: ResolutionQuality, completion: @escaping (Result<Void, Error>) -> Void)
+  func switchCamera(completion: @escaping (Result<Void, Error>) -> Void)
+  func setZoom(zoom: Double, completion: @escaping (Result<Void, Error>) -> Void)
+  func getMaxZoom(completion: @escaping (Result<Double, Error>) -> Void)
+  func pauseCamera(completion: @escaping (Result<MessageData, Error>) -> Void)
+  func resumeCamera(completion: @escaping (Result<MessageData, Error>) -> Void)
+  func getMaxResolution(completion: @escaping (Result<ResolutionPresetModel, Error>) -> Void)
+  func hasFlash(completion: @escaping (Result<Bool, Error>) -> Void)
+  func volumeButtonCapture(enabled: Bool, completion: @escaping (Result<Void, Error>) -> Void)
+  func setBrightnessThreshold(brightnessThreshold: Double, completion: @escaping (Result<Void, Error>) -> Void)
+}
+
+/// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
+class CameraController2HostApiSetup {
+  static var codec: FlutterStandardMessageCodec { MessagesPigeonCodec.shared }
+  /// Sets up an instance of `CameraController2HostApi` to handle messages through the `binaryMessenger`.
+  static func setUp(binaryMessenger: FlutterBinaryMessenger, api: CameraController2HostApi?, messageChannelSuffix: String = "") {
+    let channelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
+    let initializeChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.hd_camera.CameraController2HostApi.initialize\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      initializeChannel.setMessageHandler { _, reply in
+        api.initialize { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      initializeChannel.setMessageHandler(nil)
+    }
+    let disposeChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.hd_camera.CameraController2HostApi.dispose\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      disposeChannel.setMessageHandler { _, reply in
+        api.dispose { result in
+          switch result {
+          case .success:
+            reply(wrapResult(nil))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      disposeChannel.setMessageHandler(nil)
+    }
+    let setVideoQualityChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.hd_camera.CameraController2HostApi.setVideoQuality\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      setVideoQualityChannel.setMessageHandler { _, reply in
+        api.setVideoQuality { result in
+          switch result {
+          case .success:
+            reply(wrapResult(nil))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      setVideoQualityChannel.setMessageHandler(nil)
+    }
+    let startRecordingChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.hd_camera.CameraController2HostApi.startRecording\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      startRecordingChannel.setMessageHandler { _, reply in
+        api.startRecording { result in
+          switch result {
+          case .success:
+            reply(wrapResult(nil))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      startRecordingChannel.setMessageHandler(nil)
+    }
+    let stopRecordingChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.hd_camera.CameraController2HostApi.stopRecording\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      stopRecordingChannel.setMessageHandler { _, reply in
+        api.stopRecording { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      stopRecordingChannel.setMessageHandler(nil)
+    }
+    let capturePhotoChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.hd_camera.CameraController2HostApi.capturePhoto\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      capturePhotoChannel.setMessageHandler { _, reply in
+        api.capturePhoto { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      capturePhotoChannel.setMessageHandler(nil)
+    }
+    let focusChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.hd_camera.CameraController2HostApi.focus\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      focusChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let xArg = args[0] as! Double
+        let yArg = args[1] as! Double
+        api.focus(x: xArg, y: yArg) { result in
+          switch result {
+          case .success:
+            reply(wrapResult(nil))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      focusChannel.setMessageHandler(nil)
+    }
+    let setFlashModeChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.hd_camera.CameraController2HostApi.setFlashMode\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      setFlashModeChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let flashModeArg = args[0] as! FlashMode
+        api.setFlashMode(flashMode: flashModeArg) { result in
+          switch result {
+          case .success:
+            reply(wrapResult(nil))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      setFlashModeChannel.setMessageHandler(nil)
+    }
+    /// 0.0...1.0
+    let setImageQualityChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.hd_camera.CameraController2HostApi.setImageQuality\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      setImageQualityChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let quailtyArg = args[0] as! Double
+        api.setImageQuality(quailty: quailtyArg) { result in
+          switch result {
+          case .success:
+            reply(wrapResult(nil))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      setImageQualityChannel.setMessageHandler(nil)
+    }
+    let setResolutionQualityChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.hd_camera.CameraController2HostApi.setResolutionQuality\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      setResolutionQualityChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let resolutionQualityArg = args[0] as! ResolutionQuality
+        api.setResolutionQuality(resolutionQuality: resolutionQualityArg) { result in
+          switch result {
+          case .success:
+            reply(wrapResult(nil))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      setResolutionQualityChannel.setMessageHandler(nil)
+    }
+    let switchCameraChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.hd_camera.CameraController2HostApi.switchCamera\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      switchCameraChannel.setMessageHandler { _, reply in
+        api.switchCamera { result in
+          switch result {
+          case .success:
+            reply(wrapResult(nil))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      switchCameraChannel.setMessageHandler(nil)
+    }
+    let setZoomChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.hd_camera.CameraController2HostApi.setZoom\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      setZoomChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let zoomArg = args[0] as! Double
+        api.setZoom(zoom: zoomArg) { result in
+          switch result {
+          case .success:
+            reply(wrapResult(nil))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      setZoomChannel.setMessageHandler(nil)
+    }
+    let getMaxZoomChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.hd_camera.CameraController2HostApi.getMaxZoom\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      getMaxZoomChannel.setMessageHandler { _, reply in
+        api.getMaxZoom { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      getMaxZoomChannel.setMessageHandler(nil)
+    }
+    let pauseCameraChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.hd_camera.CameraController2HostApi.pauseCamera\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      pauseCameraChannel.setMessageHandler { _, reply in
+        api.pauseCamera { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      pauseCameraChannel.setMessageHandler(nil)
+    }
+    let resumeCameraChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.hd_camera.CameraController2HostApi.resumeCamera\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      resumeCameraChannel.setMessageHandler { _, reply in
+        api.resumeCamera { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      resumeCameraChannel.setMessageHandler(nil)
+    }
+    let getMaxResolutionChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.hd_camera.CameraController2HostApi.getMaxResolution\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      getMaxResolutionChannel.setMessageHandler { _, reply in
+        api.getMaxResolution { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      getMaxResolutionChannel.setMessageHandler(nil)
+    }
+    let hasFlashChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.hd_camera.CameraController2HostApi.hasFlash\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      hasFlashChannel.setMessageHandler { _, reply in
+        api.hasFlash { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      hasFlashChannel.setMessageHandler(nil)
+    }
+    let volumeButtonCaptureChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.hd_camera.CameraController2HostApi.volumeButtonCapture\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      volumeButtonCaptureChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let enabledArg = args[0] as! Bool
+        api.volumeButtonCapture(enabled: enabledArg) { result in
+          switch result {
+          case .success:
+            reply(wrapResult(nil))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      volumeButtonCaptureChannel.setMessageHandler(nil)
+    }
+    let setBrightnessThresholdChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.hd_camera.CameraController2HostApi.setBrightnessThreshold\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      setBrightnessThresholdChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let brightnessThresholdArg = args[0] as! Double
+        api.setBrightnessThreshold(brightnessThreshold: brightnessThresholdArg) { result in
+          switch result {
+          case .success:
+            reply(wrapResult(nil))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      setBrightnessThresholdChannel.setMessageHandler(nil)
+    }
+  }
+}

@@ -192,3 +192,64 @@ abstract class CameraControllerHostApi {
   @async
   MessageData stopImageStream();
 }
+
+@HostApi()
+abstract class CameraController2HostApi {
+  @async
+  bool initialize();
+
+  @async
+  void dispose();
+
+  @async
+  void setVideoQuality();
+
+  @async
+  void startRecording();
+
+  @async
+  String? stopRecording();
+
+  @async
+  String? capturePhoto();
+
+  @async
+  void focus(double x, double y);
+
+  @async
+  void setFlashMode(FlashMode flashMode);
+
+  /// 0.0...1.0
+  @async
+  void setImageQuality(double quailty);
+
+  @async
+  void setResolutionQuality(ResolutionQuality resolutionQuality);
+
+  @async
+  void switchCamera();
+
+  @async
+  void setZoom(double zoom);
+
+  @async
+  double getMaxZoom();
+
+  @async
+  MessageData pauseCamera();
+
+  @async
+  MessageData resumeCamera();
+
+  @async
+  ResolutionPresetModel getMaxResolution();
+
+  @async
+  bool hasFlash();
+
+  @async
+  void volumeButtonCapture(bool enabled);
+
+  @async
+  void setBrightnessThreshold(double brightnessThreshold);
+}

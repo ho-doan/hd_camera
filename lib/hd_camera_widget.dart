@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'camera_controller.dart';
 
+@Deprecated('Use HdCameraWidget2 instead')
 class HdCameraWidget extends StatefulWidget {
   final Map<String, dynamic>? creationParams;
   final void Function(CameraController)? onControllerCreated2;
@@ -17,6 +18,7 @@ class HdCameraWidget extends StatefulWidget {
   State<HdCameraWidget> createState() => _HdCameraWidgetState();
 }
 
+@Deprecated('Use HdCameraWidget2 instead')
 class _HdCameraWidgetState extends State<HdCameraWidget> {
   CameraController? _controller2;
 
