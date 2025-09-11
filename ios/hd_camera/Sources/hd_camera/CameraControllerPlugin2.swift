@@ -316,15 +316,29 @@ class Camera2View: UIView {
             
             DispatchQueue.global(qos: .userInitiated).async {
                 session.startRunning()
+                lockOrientation()
             }
         } catch {
             print("Error setup camera: \(error)")
         }
     }
     
+    
+    
     override func layoutSubviews() {
         super.layoutSubviews()
         previewLayer?.frame = bounds
+    }
+    
+    private func lockOrientation() {
+        if let connection = videoOutput?.connection(with: .video),
+           connection.isVideoOrientationSupported {
+            connection.videoOrientation = .portrait
+        }
+        if let connection = previewLayer?.connection, connection.isVideoOrientationSupported {
+            connection.videoOrientation = .portrait
+        }
+        UIDevice.current.setValue(UIInterfaceOrientation.portrait.rawValue, forKey: "orientation")
     }
     
     // MARK: func
@@ -510,7 +524,7 @@ class Camera2View: UIView {
         }
         
         isRecording = true
-        let path = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+        let path = FileManager.default.temporaryDirectory
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd-HH-mm-ss-SSS"
         let timestamp = formatter.string(from: Date())
