@@ -33,7 +33,7 @@ class _HdCameraWidget2State extends State<HdCameraWidget2> {
   @override
   Widget build(BuildContext context) {
     // This is used in the platform side to register the view.
-    const String viewType = 'hd_camera_view';
+    const String viewType = 'hd_camera_view_2';
 
     // Pass parameters to the platform side.
     final Map<String, dynamic> creationParams = <String, dynamic>{

@@ -15,6 +15,9 @@ import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 private object MessagesPigeonUtils {
 
+  fun createConnectionError(channelName: String): FlutterError {
+    return FlutterError("channel-error",  "Unable to establish connection on channel: '$channelName'.", "")  }
+
   fun wrapResult(result: Any?): List<Any?> {
     return listOf(result)
   }
@@ -1081,7 +1084,6 @@ interface CameraControllerHostApi {
 interface CameraController2HostApi {
   fun initialize(callback: (Result<Boolean>) -> Unit)
   fun dispose(callback: (Result<Unit>) -> Unit)
-  fun setVideoQuality(callback: (Result<Unit>) -> Unit)
   fun startRecording(callback: (Result<Unit>) -> Unit)
   fun stopRecording(callback: (Result<String?>) -> Unit)
   fun capturePhoto(callback: (Result<String?>) -> Unit)
@@ -1093,8 +1095,8 @@ interface CameraController2HostApi {
   fun switchCamera(callback: (Result<Unit>) -> Unit)
   fun setZoom(zoom: Double, callback: (Result<Unit>) -> Unit)
   fun getMaxZoom(callback: (Result<Double>) -> Unit)
-  fun pauseCamera(callback: (Result<MessageData>) -> Unit)
-  fun resumeCamera(callback: (Result<MessageData>) -> Unit)
+  fun pauseCamera(callback: (Result<Unit>) -> Unit)
+  fun resumeCamera(callback: (Result<Unit>) -> Unit)
   fun getMaxResolution(callback: (Result<ResolutionPresetModel>) -> Unit)
   fun hasFlash(callback: (Result<Boolean>) -> Unit)
   fun volumeButtonCapture(enabled: Boolean, callback: (Result<Unit>) -> Unit)
@@ -1132,23 +1134,6 @@ interface CameraController2HostApi {
         if (api != null) {
           channel.setMessageHandler { _, reply ->
             api.dispose{ result: Result<Unit> ->
-              val error = result.exceptionOrNull()
-              if (error != null) {
-                reply.reply(MessagesPigeonUtils.wrapError(error))
-              } else {
-                reply.reply(MessagesPigeonUtils.wrapResult(null))
-              }
-            }
-          }
-        } else {
-          channel.setMessageHandler(null)
-        }
-      }
-      run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.hd_camera.CameraController2HostApi.setVideoQuality$separatedMessageChannelSuffix", codec)
-        if (api != null) {
-          channel.setMessageHandler { _, reply ->
-            api.setVideoQuality{ result: Result<Unit> ->
               val error = result.exceptionOrNull()
               if (error != null) {
                 reply.reply(MessagesPigeonUtils.wrapError(error))
@@ -1349,13 +1334,12 @@ interface CameraController2HostApi {
         val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.hd_camera.CameraController2HostApi.pauseCamera$separatedMessageChannelSuffix", codec)
         if (api != null) {
           channel.setMessageHandler { _, reply ->
-            api.pauseCamera{ result: Result<MessageData> ->
+            api.pauseCamera{ result: Result<Unit> ->
               val error = result.exceptionOrNull()
               if (error != null) {
                 reply.reply(MessagesPigeonUtils.wrapError(error))
               } else {
-                val data = result.getOrNull()
-                reply.reply(MessagesPigeonUtils.wrapResult(data))
+                reply.reply(MessagesPigeonUtils.wrapResult(null))
               }
             }
           }
@@ -1367,13 +1351,12 @@ interface CameraController2HostApi {
         val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.hd_camera.CameraController2HostApi.resumeCamera$separatedMessageChannelSuffix", codec)
         if (api != null) {
           channel.setMessageHandler { _, reply ->
-            api.resumeCamera{ result: Result<MessageData> ->
+            api.resumeCamera{ result: Result<Unit> ->
               val error = result.exceptionOrNull()
               if (error != null) {
                 reply.reply(MessagesPigeonUtils.wrapError(error))
               } else {
-                val data = result.getOrNull()
-                reply.reply(MessagesPigeonUtils.wrapResult(data))
+                reply.reply(MessagesPigeonUtils.wrapResult(null))
               }
             }
           }
@@ -1455,6 +1438,49 @@ interface CameraController2HostApi {
           channel.setMessageHandler(null)
         }
       }
+    }
+  }
+}
+/** Generated class from Pigeon that represents Flutter messages that can be called from Kotlin. */
+class CameraControllerFlutterApi(private val binaryMessenger: BinaryMessenger, private val messageChannelSuffix: String = "") {
+  companion object {
+    /** The codec used by CameraControllerFlutterApi. */
+    val codec: MessageCodec<Any?> by lazy {
+      MessagesPigeonCodec()
+    }
+  }
+  fun imageCaptured(imagePathArg: String, callback: (Result<Unit>) -> Unit)
+{
+    val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
+    val channelName = "dev.flutter.pigeon.hd_camera.CameraControllerFlutterApi.imageCaptured$separatedMessageChannelSuffix"
+    val channel = BasicMessageChannel<Any?>(binaryMessenger, channelName, codec)
+    channel.send(listOf(imagePathArg)) {
+      if (it is List<*>) {
+        if (it.size > 1) {
+          callback(Result.failure(FlutterError(it[0] as String, it[1] as String, it[2] as String?)))
+        } else {
+          callback(Result.success(Unit))
+        }
+      } else {
+        callback(Result.failure(MessagesPigeonUtils.createConnectionError(channelName)))
+      } 
+    }
+  }
+  fun initialized(callback: (Result<Unit>) -> Unit)
+{
+    val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
+    val channelName = "dev.flutter.pigeon.hd_camera.CameraControllerFlutterApi.initialized$separatedMessageChannelSuffix"
+    val channel = BasicMessageChannel<Any?>(binaryMessenger, channelName, codec)
+    channel.send(null) {
+      if (it is List<*>) {
+        if (it.size > 1) {
+          callback(Result.failure(FlutterError(it[0] as String, it[1] as String, it[2] as String?)))
+        } else {
+          callback(Result.success(Unit))
+        }
+      } else {
+        callback(Result.failure(MessagesPigeonUtils.createConnectionError(channelName)))
+      } 
     }
   }
 }

@@ -202,9 +202,6 @@ abstract class CameraController2HostApi {
   void dispose();
 
   @async
-  void setVideoQuality();
-
-  @async
   void startRecording();
 
   @async
@@ -236,10 +233,10 @@ abstract class CameraController2HostApi {
   double getMaxZoom();
 
   @async
-  MessageData pauseCamera();
+  void pauseCamera();
 
   @async
-  MessageData resumeCamera();
+  void resumeCamera();
 
   @async
   ResolutionPresetModel getMaxResolution();
@@ -252,4 +249,12 @@ abstract class CameraController2HostApi {
 
   @async
   void setBrightnessThreshold(double brightnessThreshold);
+}
+
+@FlutterApi()
+abstract class CameraControllerFlutterApi {
+  @async
+  void imageCaptured(String imagePath);
+  @async
+  void initialized();
 }

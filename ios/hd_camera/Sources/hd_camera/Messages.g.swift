@@ -55,6 +55,10 @@ private func wrapError(_ error: Any) -> [Any?] {
   ]
 }
 
+private func createConnectionError(withChannelName channelName: String) -> PigeonError {
+  return PigeonError(code: "channel-error", message: "Unable to establish connection on channel: '\(channelName)'.", details: "")
+}
+
 private func isNullish(_ value: Any?) -> Bool {
   return value is NSNull || value == nil
 }
@@ -1026,7 +1030,6 @@ class CameraControllerHostApiSetup {
 protocol CameraController2HostApi {
   func initialize(completion: @escaping (Result<Bool, Error>) -> Void)
   func dispose(completion: @escaping (Result<Void, Error>) -> Void)
-  func setVideoQuality(completion: @escaping (Result<Void, Error>) -> Void)
   func startRecording(completion: @escaping (Result<Void, Error>) -> Void)
   func stopRecording(completion: @escaping (Result<String?, Error>) -> Void)
   func capturePhoto(completion: @escaping (Result<String?, Error>) -> Void)
@@ -1038,8 +1041,8 @@ protocol CameraController2HostApi {
   func switchCamera(completion: @escaping (Result<Void, Error>) -> Void)
   func setZoom(zoom: Double, completion: @escaping (Result<Void, Error>) -> Void)
   func getMaxZoom(completion: @escaping (Result<Double, Error>) -> Void)
-  func pauseCamera(completion: @escaping (Result<MessageData, Error>) -> Void)
-  func resumeCamera(completion: @escaping (Result<MessageData, Error>) -> Void)
+  func pauseCamera(completion: @escaping (Result<Void, Error>) -> Void)
+  func resumeCamera(completion: @escaping (Result<Void, Error>) -> Void)
   func getMaxResolution(completion: @escaping (Result<ResolutionPresetModel, Error>) -> Void)
   func hasFlash(completion: @escaping (Result<Bool, Error>) -> Void)
   func volumeButtonCapture(enabled: Bool, completion: @escaping (Result<Void, Error>) -> Void)
@@ -1081,21 +1084,6 @@ class CameraController2HostApiSetup {
       }
     } else {
       disposeChannel.setMessageHandler(nil)
-    }
-    let setVideoQualityChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.hd_camera.CameraController2HostApi.setVideoQuality\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
-    if let api = api {
-      setVideoQualityChannel.setMessageHandler { _, reply in
-        api.setVideoQuality { result in
-          switch result {
-          case .success:
-            reply(wrapResult(nil))
-          case .failure(let error):
-            reply(wrapError(error))
-          }
-        }
-      }
-    } else {
-      setVideoQualityChannel.setMessageHandler(nil)
     }
     let startRecordingChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.hd_camera.CameraController2HostApi.startRecording\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
@@ -1264,8 +1252,8 @@ class CameraController2HostApiSetup {
       pauseCameraChannel.setMessageHandler { _, reply in
         api.pauseCamera { result in
           switch result {
-          case .success(let res):
-            reply(wrapResult(res))
+          case .success:
+            reply(wrapResult(nil))
           case .failure(let error):
             reply(wrapError(error))
           }
@@ -1279,8 +1267,8 @@ class CameraController2HostApiSetup {
       resumeCameraChannel.setMessageHandler { _, reply in
         api.resumeCamera { result in
           switch result {
-          case .success(let res):
-            reply(wrapResult(res))
+          case .success:
+            reply(wrapResult(nil))
           case .failure(let error):
             reply(wrapError(error))
           }
@@ -1352,6 +1340,58 @@ class CameraController2HostApiSetup {
       }
     } else {
       setBrightnessThresholdChannel.setMessageHandler(nil)
+    }
+  }
+}
+/// Generated protocol from Pigeon that represents Flutter messages that can be called from Swift.
+protocol CameraControllerFlutterApiProtocol {
+  func imageCaptured(imagePath imagePathArg: String, completion: @escaping (Result<Void, PigeonError>) -> Void)
+  func initialized(completion: @escaping (Result<Void, PigeonError>) -> Void)
+}
+class CameraControllerFlutterApi: CameraControllerFlutterApiProtocol {
+  private let binaryMessenger: FlutterBinaryMessenger
+  private let messageChannelSuffix: String
+  init(binaryMessenger: FlutterBinaryMessenger, messageChannelSuffix: String = "") {
+    self.binaryMessenger = binaryMessenger
+    self.messageChannelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
+  }
+  var codec: MessagesPigeonCodec {
+    return MessagesPigeonCodec.shared
+  }
+  func imageCaptured(imagePath imagePathArg: String, completion: @escaping (Result<Void, PigeonError>) -> Void) {
+    let channelName: String = "dev.flutter.pigeon.hd_camera.CameraControllerFlutterApi.imageCaptured\(messageChannelSuffix)"
+    let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
+    channel.sendMessage([imagePathArg] as [Any?]) { response in
+      guard let listResponse = response as? [Any?] else {
+        completion(.failure(createConnectionError(withChannelName: channelName)))
+        return
+      }
+      if listResponse.count > 1 {
+        let code: String = listResponse[0] as! String
+        let message: String? = nilOrValue(listResponse[1])
+        let details: String? = nilOrValue(listResponse[2])
+        completion(.failure(PigeonError(code: code, message: message, details: details)))
+      } else {
+        completion(.success(()))
+      }
+    }
+  }
+  func initialized(completion: @escaping (Result<Void, PigeonError>) -> Void) {
+    let channelName: String = "dev.flutter.pigeon.hd_camera.CameraControllerFlutterApi.initialized\(messageChannelSuffix)"
+    let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
+    channel.sendMessage(nil) { response in
+      guard let listResponse = response as? [Any?] else {
+        completion(.failure(createConnectionError(withChannelName: channelName)))
+        return
+      }
+      if listResponse.count > 1 {
+        let code: String = listResponse[0] as! String
+        let message: String? = nilOrValue(listResponse[1])
+        let details: String? = nilOrValue(listResponse[2])
+        completion(.failure(PigeonError(code: code, message: message, details: details)))
+      } else {
+        completion(.success(()))
+      }
     }
   }
 }
