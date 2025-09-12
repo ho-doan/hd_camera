@@ -1449,7 +1449,7 @@ class CameraControllerFlutterApi(private val binaryMessenger: BinaryMessenger, p
       MessagesPigeonCodec()
     }
   }
-  fun imageCaptured(imagePathArg: String, callback: (Result<Unit>) -> Unit)
+  fun imageCaptured(imagePathArg: String?, callback: (Result<Unit>) -> Unit)
 {
     val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
     val channelName = "dev.flutter.pigeon.hd_camera.CameraControllerFlutterApi.imageCaptured$separatedMessageChannelSuffix"
