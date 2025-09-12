@@ -1,6 +1,7 @@
 import Flutter
 import UIKit
 import AVFoundation
+import MediaPlayer
 
 extension UIImage {
     func resized(to targetSize: CGSize, compressionQuality: CGFloat = 0.8) -> Data? {
@@ -113,11 +114,12 @@ class CameraController2Impl : CameraController2HostApi {
     }
     
     func switchCamera(completion: @escaping (Result<Void, any Error>) -> Void) {
-        let result = view.switchCamera()
-        if result {
-            completion(.success(()))
-        } else {
-            completion(.failure(NSError(domain: "Cam2", code: -1, userInfo: [NSLocalizedDescriptionKey: "Failure to switch camera"])))
+        let result = view.switchCamera { result in
+            if result {
+                completion(.success(()))
+            } else {
+                completion(.failure(NSError(domain: "Cam2", code: -1, userInfo: [NSLocalizedDescriptionKey: "Failure to switch camera"])))
+            }
         }
     }
     
@@ -155,6 +157,11 @@ class CameraController2Impl : CameraController2HostApi {
     }
     
     func volumeButtonCapture(enabled: Bool, completion: @escaping (Result<Void, any Error>) -> Void) {
+        if enabled {
+            view.setupVolumnView()
+        } else {
+            view.removeVolumnView()
+        }
         completion(.success(()))
     }
     
@@ -224,6 +231,11 @@ class Camera2View: UIView {
     private var videoWriterInput: AVAssetWriterInput?
     private var audioWriterInput: AVAssetWriterInput?
     private var isRecording = false
+    
+    private var volumnView: MPVolumeView!
+    private var initialVolumn: Float = 0.8
+    private var audioSession = AVAudioSession.sharedInstance()
+    private var volumnObserver: NSKeyValueObservation?
     
     private var currentCamera: AVCaptureDevice?
     var maxZoom: CGFloat = 1.0
@@ -316,14 +328,71 @@ class Camera2View: UIView {
             
             DispatchQueue.global(qos: .userInitiated).async {
                 session.startRunning()
-                lockOrientation()
+                self.lockOrientation()
             }
         } catch {
             print("Error setup camera: \(error)")
         }
     }
     
+    func setVolume() {
+        volumnView.frame = CGRect(x: -1000, y: -1000, width: 1, height: 1)
+        volumnView.showsRouteButton = false
+        UIApplication.shared.keyWindow?.insertSubview(volumnView, at: 0)
+        
+        guard let slider = volumnView.subviews.first(where: { $0 is UISlider }) as? UISlider else {
+            return
+        }
+        
+        slider.value = initialVolumn
+    }
     
+    func removeVolumnView() {
+        volumnObserver?.invalidate()
+        volumnView?.removeFromSuperview()
+        volumnView = nil
+        do {
+            try audioSession.setActive(false)
+        } catch {
+            print("Error activating audio session: \(error)")
+        }
+    }
+    
+    func setupVolumnView() {
+        volumnView = MPVolumeView(frame: .zero)
+        volumnView.isHidden = true
+        UIApplication.shared.windows.first?.addSubview(volumnView)
+        
+        do {
+            try audioSession.setActive(true)
+        } catch {
+            print("Error activating audio session: \(error)")
+        }
+        
+        setVolume()
+        
+        volumnObserver = audioSession.observe(\.outputVolume, options: [.new]) { [weak self] session, change in
+            guard let newVolume: Float = change.newValue as? Float else { return }
+            if abs(newVolume - (self?.initialVolumn ?? 0.0)) < 0.001 {
+                return
+            }
+            self?.capturePhoto {
+                path in
+                if path != nil {
+                    self?.flutterApi.imageCaptured(imagePath: path) {
+                        status in
+                        switch status {
+                        case .success(()):
+                            print("send ok")
+                        case .failure(let err):
+                            print("send error: \(err)")
+                        }
+                    }
+                }
+            }
+            self?.setVolume()
+        }
+    }
     
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -342,14 +411,14 @@ class Camera2View: UIView {
     }
     
     // MARK: func
-    func switchCamera() -> Bool {
+    func switchCamera(completion: @escaping (Bool) -> Void) {
         guard let session = captureSession else {
-            return false
+            return completion(false)
         }
         let newPosition: AVCaptureDevice.Position = currentCamera?.position == .back ? .front : .back
         
         guard let newCam = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: newPosition) else {
-            return false
+            return completion(false)
         }
         
         session.beginConfiguration()
@@ -363,14 +432,14 @@ class Camera2View: UIView {
                 currentCamera = newCam
                 maxZoom = newCam.activeFormat.videoMaxZoomFactor
                 session.commitConfiguration()
-                return true
+                return completion(true)
             } else {
                 session.commitConfiguration()
-                return false
+                return completion(false)
             }
         } catch {
             session.commitConfiguration()
-            return false
+            return completion(false)
         }
     }
     

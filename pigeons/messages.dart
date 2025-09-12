@@ -254,7 +254,7 @@ abstract class CameraController2HostApi {
 @FlutterApi()
 abstract class CameraControllerFlutterApi {
   @async
-  void imageCaptured(String imagePath);
+  void imageCaptured(String? imagePath);
   @async
   void initialized();
 }

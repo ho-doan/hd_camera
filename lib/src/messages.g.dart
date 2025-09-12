@@ -1762,7 +1762,7 @@ class CameraController2HostApi {
 abstract class CameraControllerFlutterApi {
   static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
 
-  Future<void> imageCaptured(String imagePath);
+  Future<void> imageCaptured(String? imagePath);
 
   Future<void> initialized();
 
@@ -1780,10 +1780,8 @@ abstract class CameraControllerFlutterApi {
           'Argument for dev.flutter.pigeon.hd_camera.CameraControllerFlutterApi.imageCaptured was null.');
           final List<Object?> args = (message as List<Object?>?)!;
           final String? arg_imagePath = (args[0] as String?);
-          assert(arg_imagePath != null,
-              'Argument for dev.flutter.pigeon.hd_camera.CameraControllerFlutterApi.imageCaptured was null, expected non-null String.');
           try {
-            await api.imageCaptured(arg_imagePath!);
+            await api.imageCaptured(arg_imagePath);
             return wrapResponse(empty: true);
           } on PlatformException catch (e) {
             return wrapResponse(error: e);

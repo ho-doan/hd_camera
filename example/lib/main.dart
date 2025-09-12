@@ -4,7 +4,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:hd_camera/camera_controller2.dart';
-
 import 'package:hd_camera/hd_camera.dart';
 import 'package:hd_camera/hd_camera_widget2.dart';
 import 'package:video_player/video_player.dart';
@@ -22,7 +21,7 @@ class MyApp extends StatefulWidget {
 
 class _MyAppState extends State<MyApp> {
   final CameraController2 _cameraController2 = CameraController2();
-  StreamSubscription<String>? _volumeButtonCaptureSubscription;
+  late StreamSubscription<String?> _volumeButtonCaptureSubscription;
   bool _isRecording = false;
   FlashMode _flashMode = FlashMode.off;
   bool _volumeButtonCaptureEnabled = false;
@@ -56,13 +55,21 @@ class _MyAppState extends State<MyApp> {
         (value) => setState(() => maxResolution = value.size),
       );
     });
+    _volumeButtonCaptureSubscription = _cameraController2.imageStream.listen((
+      imagePath,
+    ) {
+      log('========== Photo captured: $imagePath');
+      setState(() {
+        _imagePath = imagePath;
+      });
+    });
   }
 
   @override
   void dispose() {
     _videoController?.dispose();
     _cameraController2.dispose();
-    _volumeButtonCaptureSubscription?.cancel();
+    _volumeButtonCaptureSubscription.cancel();
     super.dispose();
   }
 
@@ -267,51 +274,19 @@ class _MyAppState extends State<MyApp> {
 
   Timer? _zoomTimer;
 
-  void _onControllerCreated(CameraController2 controller) async {
-    // _cameraController2 = controller;
-    // await controller.initialize();
-    // _volumeButtonCaptureSubscription = controller.volumeButtonCaptureEvent
-    //     .listen((imagePath) {
-    //       log('========== Photo captured via volume button: $imagePath');
-    //       if (!mounted) return;
-    //       setState(() {
-    //         _imagePath = imagePath;
-    //       });
-    //     });
-    // await controller.enableVolumeButtonCapture();
-    // setState(() {
-    //   _volumeButtonCaptureEnabled = true;
-    // });
-    // log('========== Camera controller 2 created');
-    // log('========== Camera controller 2 state: ${controller.state}');
-    // log(
-    //   '========== Camera controller 2 volume button capture enabled: ${controller.state.isVolumeButtonCaptureEnabled}',
-    // );
-  }
-
   void _toggleVolumeButtonCapture() async {
-    // if (_cameraController2 != null) {
-    //   if (_volumeButtonCaptureEnabled) {
-    //     await _cameraController2!.disableVolumeButtonCapture();
-    //     setState(() {
-    //       _volumeButtonCaptureEnabled = false;
-    //     });
-    //   } else {
-    //     _volumeButtonCaptureSubscription?.cancel();
-    //     await _cameraController2!.enableVolumeButtonCapture();
-    //     _volumeButtonCaptureSubscription = _cameraController2!
-    //         .volumeButtonCaptureEvent
-    //         .listen((imagePath) {
-    //           log('========== Photo captured via volume button: $imagePath');
-    //           setState(() {
-    //             _imagePath = imagePath;
-    //           });
-    //         });
-    //     setState(() {
-    //       _volumeButtonCaptureEnabled = true;
-    //     });
-    //   }
-    // }
+    if (_volumeButtonCaptureEnabled) {
+      await _cameraController2.volumeButtonCapture(false);
+      // _volumeButtonCaptureSubscription.cancel();
+      setState(() {
+        _volumeButtonCaptureEnabled = false;
+      });
+    } else {
+      await _cameraController2.volumeButtonCapture(true);
+      setState(() {
+        _volumeButtonCaptureEnabled = true;
+      });
+    }
   }
 
   void _capturePhoto() async {
@@ -334,8 +309,14 @@ class _MyAppState extends State<MyApp> {
       if (_isRecording) {
         final videoPath = await _cameraController2.stopRecording();
         if (videoPath != null) {
-          _videoController = VideoPlayerController.file(File(videoPath))
-            ..initialize();
+          // final file = File(videoPath);
+          // final path = await getApplicationCacheDirectory();
+          // final newPath = '${path.path}/${file.path.split('/').last}';
+          // await file.copy(newPath);
+          // file.deleteSync();
+          _videoController = VideoPlayerController.file(
+            File(videoPath.replaceAll('file://', '')),
+          )..initialize();
         } else {
           log('========== Failed to stop recording: $videoPath');
         }

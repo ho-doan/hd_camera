@@ -1345,7 +1345,7 @@ class CameraController2HostApiSetup {
 }
 /// Generated protocol from Pigeon that represents Flutter messages that can be called from Swift.
 protocol CameraControllerFlutterApiProtocol {
-  func imageCaptured(imagePath imagePathArg: String, completion: @escaping (Result<Void, PigeonError>) -> Void)
+  func imageCaptured(imagePath imagePathArg: String?, completion: @escaping (Result<Void, PigeonError>) -> Void)
   func initialized(completion: @escaping (Result<Void, PigeonError>) -> Void)
 }
 class CameraControllerFlutterApi: CameraControllerFlutterApiProtocol {
@@ -1358,7 +1358,7 @@ class CameraControllerFlutterApi: CameraControllerFlutterApiProtocol {
   var codec: MessagesPigeonCodec {
     return MessagesPigeonCodec.shared
   }
-  func imageCaptured(imagePath imagePathArg: String, completion: @escaping (Result<Void, PigeonError>) -> Void) {
+  func imageCaptured(imagePath imagePathArg: String?, completion: @escaping (Result<Void, PigeonError>) -> Void) {
     let channelName: String = "dev.flutter.pigeon.hd_camera.CameraControllerFlutterApi.imageCaptured\(messageChannelSuffix)"
     let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
     channel.sendMessage([imagePathArg] as [Any?]) { response in

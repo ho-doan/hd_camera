@@ -4,13 +4,26 @@ import 'src/messages.g.dart';
 
 class CameraController2 extends CameraController2HostApi
     implements CameraControllerFlutterApi {
-  CameraController2() : super();
+  CameraController2() : super() {
+    _controller = StreamController<String?>.broadcast(sync: true);
+  }
 
   int? _viewId;
 
   set viewId(int value) {
     _viewId = value;
     CameraControllerFlutterApi.setUp(this, messageChannelSuffix: '$_viewId');
+  }
+
+  late StreamController<String?> _controller;
+
+  String? _imagePath;
+
+  Stream<String?> get imageStream async* {
+    if (_imagePath != null) {
+      yield _imagePath;
+    }
+    yield* _controller.stream;
   }
 
   @override
@@ -20,9 +33,10 @@ class CameraController2 extends CameraController2HostApi
   }
 
   @override
-  Future<void> imageCaptured(String imagePath) {
-    // TODO: implement imageCaptured
-    throw UnimplementedError();
+  Future<void> imageCaptured(String? imagePath) async {
+    _imagePath = imagePath;
+    _controller.add(imagePath);
+    return;
   }
 
   final _completer = Completer<void>();
@@ -35,5 +49,11 @@ class CameraController2 extends CameraController2HostApi
   Future<void> initialized() async {
     _completer.complete();
     return;
+  }
+
+  @override
+  Future<void> dispose() {
+    _controller.close();
+    return super.dispose();
   }
 }
